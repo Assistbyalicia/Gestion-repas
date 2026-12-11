@@ -18,10 +18,12 @@ const monday = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x
 const norm = s => String(s || "").trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const fr = d => `${d.getDate()} ${MONTHS[d.getMonth()]}`;
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+const fmt = n => Math.round((Number(n) || 0) * 100) / 100;
 
 const state = {
   recipes: [],        // {id, name, ingredients:[{name, qty, unit}]}
   days: {},           // "2026-12-07" -> {presence, midi_recipe, midi_text, soir_recipe, soir_text}
+  planned: [],        // repas prévus sans jour : {id, recipe_id}
   stock: [],          // {id, name, qty, unit}
   tab: "semaine",
   weekStart: monday(new Date()),
@@ -32,25 +34,28 @@ const state = {
 };
 
 // ---------- Stockage ----------
-const persistLocal = () => localStorage.setItem(LOCAL_KEY, JSON.stringify({ recipes: state.recipes, days: state.days, stock: state.stock }));
+const persistLocal = () => localStorage.setItem(LOCAL_KEY, JSON.stringify({ recipes: state.recipes, days: state.days, planned: state.planned, stock: state.stock }));
 
 async function loadAll() {
   if (!SHARED) {
     const raw = JSON.parse(localStorage.getItem(LOCAL_KEY) || "{}");
     state.recipes = raw.recipes || [];
     state.days = raw.days || {};
+    state.planned = raw.planned || [];
     state.stock = raw.stock || [];
     return;
   }
-  const [r, d, s] = await Promise.all([
+  const [r, d, s, p] = await Promise.all([
     sb.from("recipes").select("*").order("name"),
     sb.from("days").select("*"),
     sb.from("stock").select("*").order("name"),
+    sb.from("planned_meals").select("*").order("created_at"),
   ]);
-  const err = r.error || d.error || s.error;
+  const err = r.error || d.error || s.error || p.error;
   if (err) throw err;
   state.recipes = r.data;
   state.stock = s.data;
+  state.planned = p.data;
   state.days = {};
   d.data.forEach(x => { state.days[x.date] = { presence: x.presence, midi_recipe: x.midi_recipe, midi_text: x.midi_text, soir_recipe: x.soir_recipe, soir_text: x.soir_text }; });
 }
@@ -75,9 +80,23 @@ async function removeRecipe(id) {
   if (!SHARED) {
     state.recipes = state.recipes.filter(r => r.id !== id);
     Object.values(state.days).forEach(x => { if (x.midi_recipe === id) x.midi_recipe = null; if (x.soir_recipe === id) x.soir_recipe = null; });
+    state.planned = state.planned.filter(p => p.recipe_id !== id);
     return persistLocal();
   }
   const { error } = await sb.from("recipes").delete().eq("id", id);
+  if (error) throw error;
+}
+
+async function addPlanned(recipeId) {
+  const item = { id: uid(), recipe_id: recipeId };
+  if (!SHARED) { state.planned.push(item); return persistLocal(); }
+  const { error } = await sb.from("planned_meals").insert(item);
+  if (error) throw error;
+}
+
+async function removePlanned(id) {
+  if (!SHARED) { state.planned = state.planned.filter(p => p.id !== id); return persistLocal(); }
+  const { error } = await sb.from("planned_meals").delete().eq("id", id);
   if (error) throw error;
 }
 
@@ -108,19 +127,27 @@ function dayRange(from, to) {
 
 function shoppingList(from, to) {
   const need = {};
+  const addRecipe = rec => {
+    for (const ing of rec.ingredients || []) {
+      const key = norm(ing.name) + "|" + norm(ing.unit);
+      need[key] = need[key] || { name: ing.name, unit: ing.unit, qty: 0, estime: false };
+      const q = Number(ing.qty) || 0;
+      need[key].qty += q || 1; // sans quantité : 1 par défaut
+      if (!q) need[key].estime = true;
+    }
+  };
+  // Repas placés sur un jour de la période
   for (const k of dayRange(from, to)) {
     const day = state.days[k] || {};
     for (const slot of ["midi", "soir"]) {
       const rec = state.recipes.find(r => r.id === day[slot + "_recipe"]);
-      if (!rec) continue; // le texte libre (Restes, Fond de frigo) n'ajoute rien
-      for (const ing of rec.ingredients || []) {
-        const key = norm(ing.name) + "|" + norm(ing.unit);
-        need[key] = need[key] || { name: ing.name, unit: ing.unit, qty: 0, estime: false };
-        const q = Number(ing.qty) || 0;
-        need[key].qty += q || 1; // sans quantité : 1 par défaut
-        if (!q) need[key].estime = true;
-      }
+      if (rec) addRecipe(rec); // le texte libre (Restes, Fond de frigo) n'ajoute rien
     }
+  }
+  // Repas prévus sans jour : comptés une fois chacun
+  for (const p of state.planned) {
+    const rec = state.recipes.find(r => r.id === p.recipe_id);
+    if (rec) addRecipe(rec);
   }
   return Object.values(need).map(n => {
     const inStock = state.stock
@@ -133,14 +160,15 @@ function shoppingList(from, to) {
 // ---------- Affichage ----------
 function render() {
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === state.tab));
-  const v = $("#view");
   const views = { semaine: viewWeek, recettes: viewRecipes, stock: viewStock, courses: viewCourses };
-  v.innerHTML = views[state.tab]();
+  $("#view").innerHTML = views[state.tab]();
 }
 
 function viewWeek() {
   const end = addDays(state.weekStart, 6);
-  let h = `<div class="bar"><button data-act="prev">←</button><b>Du ${fr(state.weekStart)} au ${fr(end)}</b><button data-act="next">→</button><button data-act="today">Aujourd’hui</button></div><div class="week">`;
+  let h = `<div class="bar"><button data-act="prev">←</button><b>Du ${fr(state.weekStart)} au ${fr(end)}</b><button data-act="next">→</button><button data-act="today">Aujourd’hui</button></div>`;
+  h += viewPlanned();
+  h += `<div class="week">`;
   for (let i = 0; i < 7; i++) {
     const d = addDays(state.weekStart, i), k = iso(d), day = state.days[k] || {};
     const absent = day.presence === "non";
@@ -149,6 +177,32 @@ function viewWeek() {
       ${slot(k, "midi", "Midi", day)}${slot(k, "soir", "Soir", day)}</div>`;
   }
   return h + "</div>";
+}
+
+// Repas prévus sans jour : on les place sur un créneau quand on sait.
+function viewPlanned() {
+  const slots = [];
+  for (let i = 0; i < 7; i++) {
+    const k = iso(addDays(state.weekStart, i));
+    slots.push([`${k}|midi`, `${DAYS[addDays(state.weekStart, i).getDay()]} ${addDays(state.weekStart, i).getDate()} · midi`]);
+    slots.push([`${k}|soir`, `${DAYS[addDays(state.weekStart, i).getDay()]} ${addDays(state.weekStart, i).getDate()} · soir`]);
+  }
+  const recOpts = state.recipes.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join("");
+  const items = state.planned.map(p => {
+    const rec = state.recipes.find(r => r.id === p.recipe_id);
+    return `<div class="row planned-item"><b>${esc(rec ? rec.name : "Recette supprimée")}</b>
+      <select>${slots.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("")}</select>
+      <button data-act="place-planned" data-id="${p.id}">Placer</button>
+      <button data-act="del-planned" data-id="${p.id}">Retirer</button></div>`;
+  }).join("");
+  return `<div class="card planned">
+    <h2>Repas prévus à placer (${state.planned.length})</h2>
+    <p class="sub">Repas prévus sans jour précis. Ils comptent dans la liste de courses.</p>
+    ${items || '<div class="sub">Aucun repas prévu en attente.</div>'}
+    <form data-form="planned" class="row">
+      <select name="recipe">${recOpts}</select>
+      <button class="primary" type="submit">Ajouter aux prévus</button>
+    </form></div>`;
 }
 
 function slot(k, s, label, day) {
@@ -207,8 +261,6 @@ function viewCourses() {
       : '<div class="sub">Aucun ingrédient pour cette période. Ajoute des recettes aux menus.</div>'}`;
 }
 
-const fmt = n => Math.round((Number(n) || 0) * 100) / 100;
-
 // ---------- Actions ----------
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2600); }
 
@@ -235,6 +287,16 @@ function onChange(e) {
   }
 }
 
+async function placePlanned(id, value) {
+  const p = state.planned.find(x => x.id === id);
+  if (!p || !value) return toast("Choisis un créneau.");
+  const [k, s] = value.split("|");
+  state.days[k] = { ...(state.days[k] || {}), [s + "_recipe"]: p.recipe_id };
+  await writeDay(k);
+  await removePlanned(id);
+  await refresh();
+}
+
 function onClick(e) {
   const tab = e.target.closest("[data-tab]");
   if (tab) { state.tab = tab.dataset.tab; state.editRecipe = null; state.editStock = null; return render(); }
@@ -251,6 +313,11 @@ function onClick(e) {
     run(async () => { await removeRecipe(b.dataset.id); state.editRecipe = null; await refresh(); }, "Recette supprimée");
   }
   if (a === "del-stock") run(async () => { await removeStock(b.dataset.id); await refresh(); }, "Retiré du stock");
+  if (a === "del-planned") run(async () => { await removePlanned(b.dataset.id); await refresh(); }, "Retiré des prévus");
+  if (a === "place-planned") {
+    const sel = b.closest(".planned-item").querySelector("select");
+    run(() => placePlanned(b.dataset.id, sel.value), "Repas placé");
+  }
 }
 
 function onSubmit(e) {
@@ -264,10 +331,14 @@ function onSubmit(e) {
     const rec = { id: state.editRecipe || uid(), name: String(fd.get("name")).trim(), ingredients };
     run(async () => { await writeRecipe(rec); state.editRecipe = rec.id; await refresh(); }, "Recette enregistrée");
   }
+  if (f.dataset.form === "planned") {
+    const recipeId = fd.get("recipe");
+    if (recipeId) run(async () => { await addPlanned(recipeId); await refresh(); }, "Ajouté aux repas prévus");
+  }
   if (f.dataset.form === "stock") {
     const item = { id: state.editStock || uid(), name: String(fd.get("name")).trim(), qty: Number(fd.get("qty")) || 0, unit: String(fd.get("unit") || "").trim() };
     const existing = state.stock.find(s => norm(s.name) === norm(item.name) && norm(s.unit) === norm(item.unit));
-    if (existing) item.id = existing.id, item.qty = Number(existing.qty || 0) + item.qty; // additionne si déjà présent
+    if (existing) { item.id = existing.id; item.qty = Number(existing.qty || 0) + item.qty; } // additionne si déjà présent
     run(async () => { await writeStock(item); state.editStock = null; await refresh(); }, "Ajouté au stock");
     f.reset();
   }
@@ -316,6 +387,7 @@ document.addEventListener("submit", e => {
   }
   onSubmit(e);
 });
+document.querySelectorAll("#tabs button").forEach(b => b.dataset.tab && (b.onclick = null));
 
 if (SHARED) sb.auth.onAuthStateChange((_event, session) => { if (session) boot(); });
 boot().catch(e => toast("Erreur de chargement : " + (e.message || e)));

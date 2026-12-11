@@ -92,6 +92,7 @@ async function writeSetting(key, value) {
 }
 
 const filleName = n => n ? (state.settings["fille" + n] || "Fille " + n) : "";
+const filleLabel = f => f === "12" ? filleName("1") + " & " + filleName("2") : filleName(f);
 
 async function writeRecipe(rec) {
   if (!SHARED) { state.recipes = state.recipes.filter(r => r.id !== rec.id).concat(rec); return persistLocal(); }
@@ -195,7 +196,7 @@ function viewWeek() {
   for (let i = 0; i < 7; i++) {
     const d = addDays(state.weekStart, i), k = iso(d), day = state.days[k] || {};
     const absent = day.presence === "non";
-    h += `<div class="day${absent ? " off" : ""}"><div class="dh"><b>${DAYS[d.getDay()]} ${d.getDate()}</b>${day.fille ? `<span class="badge f${day.fille}">${esc(filleName(day.fille))}</span>` : `<span>${fr(d)}</span>`}</div>
+    h += `<div class="day${absent ? " off" : ""}"><div class="dh"><b>${DAYS[d.getDay()]} ${d.getDate()}</b>${day.fille ? (day.fille === "12" ? `<span class="badge f1">${esc(filleName("1"))}</span><span class="badge f2">${esc(filleName("2"))}</span>` : `<span class="badge f${day.fille}">${esc(filleName(day.fille))}</span>`) : `<span>${fr(d)}</span>`}</div>
       <label>Présence<select data-day="${k}" data-f="presence">${PRESENCE_OPTS.map(([v, l]) => `<option value="${v}"${v === (day.presence || "") ? " selected" : ""}>${l}</option>`).join("")}</select></label>
       ${slot(k, "midi", "Midi", day)}${slot(k, "soir", "Soir", day)}</div>`;
   }
@@ -242,17 +243,17 @@ function viewFilles() {
   let cells = ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"].map(x => `<div class="cal-h">${x}</div>`).join("");
   for (let d = new Date(first); d <= last || d.getDay() !== 1; d = addDays(d, 1)) {
     const k = iso(d), f = (state.days[k] || {}).fille || "", out = d.getMonth() !== mo;
-    cells += `<button class="cal-d${out ? " out" : ""}${f ? " f" + f : ""}" data-act="cycle-fille" data-k="${k}"><b>${d.getDate()}</b><span>${esc(filleName(f)) || "&nbsp;"}</span></button>`;
+    const fCls = f === "12" ? " f12" : (f ? " f" + f : ""); cells += `<button class="cal-d${out ? " out" : ""}${fCls}" data-act="cycle-fille" data-k="${k}"><b>${d.getDate()}</b><span>${esc(filleLabel(f)) || "&nbsp;"}</span></button>`;
   }
   const opt = v => `<option value="${v}">${v ? esc(filleName(v)) : "Aucune"}</option>`;
   return `<div class="bar"><button data-act="fprev">←</button><b>${MONTHS[mo]} ${y}</b><button data-act="fnext">→</button>
-      <span class="legend"><span class="badge f1">${esc(filleName("1"))}</span> <span class="badge f2">${esc(filleName("2"))}</span></span></div>
-    <p class="sub">Un clic sur un jour : aucune → ${esc(filleName("1"))} → ${esc(filleName("2"))}.</p>
+      <span class="legend"><span class="badge f1">${esc(filleName("1"))}</span> <span class="badge f2">${esc(filleName("2"))}</span> <span class="badge f12">${esc(filleName("1"))} &amp; ${esc(filleName("2"))}</span></span></div>
+    <p class="sub">Un clic sur un jour : aucune → ${esc(filleName("1"))} → ${esc(filleName("2"))} → les deux.</p>
     <div class="cal">${cells}</div>
     <div class="two" style="margin-top:14px">
       <form data-form="fille-range" class="card"><h2>Remplir une période</h2>
         <div class="row"><input type="date" name="from" required><input type="date" name="to" required></div>
-        <select name="fille">${opt("1")}${opt("2")}${opt("")}</select>
+        <select name="fille">${opt("1")}${opt("2")}${[["12", filleName("1") + " & " + filleName("2")]].map(([v,l]) => `<option value="${v}">${esc(l)}</option>`).join("")}${opt("")}</select>
         <div class="bar"><button class="primary" type="submit">Appliquer</button></div></form>
       <form data-form="fille-names" class="card"><h2>Prénoms</h2>
         <input name="fille1" value="${esc(state.settings.fille1)}" placeholder="Fille 1">
@@ -359,7 +360,7 @@ function onClick(e) {
   if (a === "fprev" || a === "fnext") { const m = state.filleMonth; state.filleMonth = new Date(m.getFullYear(), m.getMonth() + (a === "fnext" ? 1 : -1), 1); render(); }
   if (a === "cycle-fille") {
     const k = b.dataset.k, cur = (state.days[k] || {}).fille || "";
-    state.days[k] = { ...(state.days[k] || {}), fille: { "": "1", "1": "2", "2": "" }[cur] };
+    state.days[k] = { ...(state.days[k] || {}), fille: { "": "1", "1": "2", "2": "12", "12": "" }[cur] || "" };
     render();
     run(() => writeDay(k));
   }

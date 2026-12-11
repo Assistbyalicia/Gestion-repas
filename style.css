@@ -53,3 +53,6 @@ tr.done td{color:var(--muted);text-decoration:line-through}
 .cal-d{display:flex;flex-direction:column;align-items:flex-start;min-height:62px;padding:6px;text-align:left}
 .cal-d span{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .cal-d.out{opacity:.4}
+:root{--f12b:#f0e8ff;--f12i:#6b32b2}
+@media (prefers-color-scheme:dark){:root{--f12b:#2c1f44;--f12i:#c09fff}}
+.badge.f12,.cal-d.f12{background:var(--f12b);color:var(--f12i)}

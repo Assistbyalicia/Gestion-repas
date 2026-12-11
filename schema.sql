@@ -33,3 +33,6 @@ alter table stock enable row level security;
 create policy "auth all recipes" on recipes for all to authenticated using (true) with check (true);
 create policy "auth all days" on days for all to authenticated using (true) with check (true);
 create policy "auth all stock" on stock for all to authenticated using (true) with check (true);
+
+-- Droits de base pour les personnes connectées (sans eux : "permission denied").
+grant select, insert, update, delete on recipes, days, stock to authenticated;

@@ -1,0 +1,306 @@
+// Menus & courses — logique de l'appli.
+// Mode partagé si config.js contient une URL et une clé Supabase, sinon mode local (ce navigateur).
+
+const cfg = window.APP_CONFIG || {};
+const SHARED = !!(cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY && window.supabase);
+const sb = SHARED ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY) : null;
+const LOCAL_KEY = "menus-app-v1";
+
+const DAYS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+const MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+const PRESENCE_OPTS = [["", "Non renseignée"], ["non", "Absentes"], ["midi", "Midi"], ["soir", "Soir"], ["midi,soir", "Midi + soir"]];
+
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const monday = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+const norm = s => String(s || "").trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const fr = d => `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+
+const state = {
+  recipes: [],        // {id, name, ingredients:[{name, qty, unit}]}
+  days: {},           // "2026-12-07" -> {presence, midi_recipe, midi_text, soir_recipe, soir_text}
+  stock: [],          // {id, name, qty, unit}
+  tab: "semaine",
+  weekStart: monday(new Date()),
+  courseFrom: iso(new Date()),
+  courseTo: iso(addDays(new Date(), 13)),
+  editRecipe: null,
+  editStock: null,
+};
+
+// ---------- Stockage ----------
+const persistLocal = () => localStorage.setItem(LOCAL_KEY, JSON.stringify({ recipes: state.recipes, days: state.days, stock: state.stock }));
+
+async function loadAll() {
+  if (!SHARED) {
+    const raw = JSON.parse(localStorage.getItem(LOCAL_KEY) || "{}");
+    state.recipes = raw.recipes || [];
+    state.days = raw.days || {};
+    state.stock = raw.stock || [];
+    return;
+  }
+  const [r, d, s] = await Promise.all([
+    sb.from("recipes").select("*").order("name"),
+    sb.from("days").select("*"),
+    sb.from("stock").select("*").order("name"),
+  ]);
+  const err = r.error || d.error || s.error;
+  if (err) throw err;
+  state.recipes = r.data;
+  state.stock = s.data;
+  state.days = {};
+  d.data.forEach(x => { state.days[x.date] = { presence: x.presence, midi_recipe: x.midi_recipe, midi_text: x.midi_text, soir_recipe: x.soir_recipe, soir_text: x.soir_text }; });
+}
+
+async function writeDay(k) {
+  if (!SHARED) return persistLocal();
+  const x = state.days[k] || {};
+  const { error } = await sb.from("days").upsert({
+    date: k, presence: x.presence || "", midi_recipe: x.midi_recipe || null, midi_text: x.midi_text || "",
+    soir_recipe: x.soir_recipe || null, soir_text: x.soir_text || "",
+  });
+  if (error) throw error;
+}
+
+async function writeRecipe(rec) {
+  if (!SHARED) { state.recipes = state.recipes.filter(r => r.id !== rec.id).concat(rec); return persistLocal(); }
+  const { error } = await sb.from("recipes").upsert({ id: rec.id, name: rec.name, ingredients: rec.ingredients });
+  if (error) throw error;
+}
+
+async function removeRecipe(id) {
+  if (!SHARED) {
+    state.recipes = state.recipes.filter(r => r.id !== id);
+    Object.values(state.days).forEach(x => { if (x.midi_recipe === id) x.midi_recipe = null; if (x.soir_recipe === id) x.soir_recipe = null; });
+    return persistLocal();
+  }
+  const { error } = await sb.from("recipes").delete().eq("id", id);
+  if (error) throw error;
+}
+
+async function writeStock(item) {
+  if (!SHARED) { state.stock = state.stock.filter(s => s.id !== item.id).concat(item); return persistLocal(); }
+  const { error } = await sb.from("stock").upsert({ ...item, updated_at: new Date().toISOString() });
+  if (error) throw error;
+}
+
+async function removeStock(id) {
+  if (!SHARED) { state.stock = state.stock.filter(s => s.id !== id); return persistLocal(); }
+  const { error } = await sb.from("stock").delete().eq("id", id);
+  if (error) throw error;
+}
+
+async function refresh() {
+  await loadAll();
+  render();
+}
+
+// ---------- Calcul des courses ----------
+function dayRange(from, to) {
+  const out = [];
+  const d = new Date(from + "T00:00"), end = new Date(to + "T00:00");
+  while (d <= end) { out.push(iso(d)); d.setDate(d.getDate() + 1); }
+  return out;
+}
+
+function shoppingList(from, to) {
+  const need = {};
+  for (const k of dayRange(from, to)) {
+    const day = state.days[k] || {};
+    for (const slot of ["midi", "soir"]) {
+      const rec = state.recipes.find(r => r.id === day[slot + "_recipe"]);
+      if (!rec) continue; // le texte libre (Restes, Fond de frigo) n'ajoute rien
+      for (const ing of rec.ingredients || []) {
+        const key = norm(ing.name) + "|" + norm(ing.unit);
+        need[key] = need[key] || { name: ing.name, unit: ing.unit, qty: 0 };
+        need[key].qty += Number(ing.qty) || 0;
+      }
+    }
+  }
+  return Object.values(need).map(n => {
+    const inStock = state.stock
+      .filter(s => norm(s.name) === norm(n.name) && (!norm(s.unit) || norm(s.unit) === norm(n.unit)))
+      .reduce((a, s) => a + Number(s.qty || 0), 0);
+    return { ...n, inStock, toBuy: Math.max(0, n.qty - inStock) };
+  }).sort((a, b) => a.name.localeCompare(b.name, "fr"));
+}
+
+// ---------- Affichage ----------
+function render() {
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === state.tab));
+  const v = $("#view");
+  const views = { semaine: viewWeek, recettes: viewRecipes, stock: viewStock, courses: viewCourses };
+  v.innerHTML = views[state.tab]();
+}
+
+function viewWeek() {
+  const end = addDays(state.weekStart, 6);
+  let h = `<div class="bar"><button data-act="prev">←</button><b>Du ${fr(state.weekStart)} au ${fr(end)}</b><button data-act="next">→</button><button data-act="today">Aujourd’hui</button></div><div class="week">`;
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(state.weekStart, i), k = iso(d), day = state.days[k] || {};
+    const absent = day.presence === "non";
+    h += `<div class="day${absent ? " off" : ""}"><div class="dh"><b>${DAYS[d.getDay()]} ${d.getDate()}</b><span>${fr(d)}</span></div>
+      <label>Présence<select data-day="${k}" data-f="presence">${PRESENCE_OPTS.map(([v, l]) => `<option value="${v}"${v === (day.presence || "") ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+      ${slot(k, "midi", "Midi", day)}${slot(k, "soir", "Soir", day)}</div>`;
+  }
+  return h + "</div>";
+}
+
+function slot(k, s, label, day) {
+  const opts = `<option value="">— aucun —</option>` + state.recipes.map(r => `<option value="${r.id}"${r.id === day[s + "_recipe"] ? " selected" : ""}>${esc(r.name)}</option>`).join("");
+  return `<div class="slot"><div class="lbl">${label}</div>
+    <select data-day="${k}" data-f="${s}_recipe">${opts}</select>
+    <input data-day="${k}" data-f="${s}_text" value="${esc(day[s + "_text"])}" placeholder="ou texte libre : Restes, Fond de frigo…"></div>`;
+}
+
+function viewRecipes() {
+  const r = state.recipes.find(x => x.id === state.editRecipe) || { name: "", ingredients: [] };
+  const lines = (r.ingredients || []).map(i => `${i.name}; ${i.qty}; ${i.unit}`).join("\n");
+  return `<div class="two">
+    <div><h2>Recettes (${state.recipes.length})</h2>
+      ${state.recipes.map(x => `<div class="card"><div class="row"><b>${esc(x.name)}</b><span class="sub">${(x.ingredients || []).length} ingrédients</span>
+        <button data-act="edit-recipe" data-id="${x.id}">Modifier</button></div></div>`).join("") || '<div class="sub">Aucune recette pour le moment.</div>'}
+    </div>
+    <form data-form="recipe" class="card">
+      <h2>${state.editRecipe ? "Modifier la recette" : "Nouvelle recette"}</h2>
+      <input name="name" placeholder="Nom du plat" value="${esc(r.name)}" required>
+      <label>Ingrédients, un par ligne : nom ; quantité ; unité</label>
+      <textarea name="ingredients" rows="8" placeholder="pâtes; 500; g&#10;sauce tomate; 1; pot">${esc(lines)}</textarea>
+      <div class="bar"><button class="primary" type="submit">Enregistrer</button>
+        <button type="button" data-act="new-recipe">Nouvelle</button>
+        ${state.editRecipe ? '<button type="button" data-act="del-recipe" data-id="' + state.editRecipe + '">Supprimer</button>' : ""}</div>
+    </form></div>`;
+}
+
+function viewStock() {
+  const s = state.stock.find(x => x.id === state.editStock) || { name: "", qty: "", unit: "" };
+  return `<div class="two">
+    <div><h2>Stock (${state.stock.length})</h2>
+      ${state.stock.map(x => `<div class="card row"><b>${esc(x.name)}</b>
+        <input class="qty" type="number" step="any" min="0" value="${Number(x.qty) || 0}" data-stock="${x.id}"> <span class="sub">${esc(x.unit)}</span>
+        <button data-act="del-stock" data-id="${x.id}">Retirer</button></div>`).join("") || '<div class="sub">Stock vide.</div>'}
+    </div>
+    <form data-form="stock" class="card">
+      <h2>Ajouter au stock</h2>
+      <input name="name" placeholder="Produit" value="${esc(s.name)}" required>
+      <div class="row"><input name="qty" type="number" step="any" min="0" placeholder="Quantité" value="${s.qty}"><input name="unit" placeholder="Unité (g, pot, paquet…)" value="${esc(s.unit)}"></div>
+      <div class="bar"><button class="primary" type="submit">Enregistrer</button></div>
+    </form></div>`;
+}
+
+function viewCourses() {
+  const list = shoppingList(state.courseFrom, state.courseTo);
+  const rows = list.map(i => `<tr class="${i.toBuy > 0 ? "" : "done"}"><td>${esc(i.name)}</td><td>${fmt(i.qty)} ${esc(i.unit)}</td><td>${fmt(i.inStock)} ${esc(i.unit)}</td><td><b>${fmt(i.toBuy)} ${esc(i.unit)}</b></td></tr>`).join("");
+  return `<div class="bar"><label>Du <input type="date" data-course="courseFrom" value="${state.courseFrom}"></label>
+      <label>au <input type="date" data-course="courseTo" value="${state.courseTo}"></label>
+      <button data-act="print">Imprimer</button></div>
+    ${list.length ? `<table><thead><tr><th>Ingrédient</th><th>Besoin</th><th>En stock</th><th>À acheter</th></tr></thead><tbody>${rows}</tbody></table>`
+      : '<div class="sub">Aucun ingrédient pour cette période. Ajoute des recettes aux menus.</div>'}`;
+}
+
+const fmt = n => Math.round((Number(n) || 0) * 100) / 100;
+
+// ---------- Actions ----------
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2600); }
+
+async function run(fn, ok) {
+  try { await fn(); if (ok) toast(ok); } catch (e) { toast("Erreur : " + (e.message || e)); }
+}
+
+function onChange(e) {
+  const t = e.target;
+  if (t.dataset.day) {
+    const k = t.dataset.day, f = t.dataset.f;
+    const value = f.endsWith("_recipe") ? (t.value || null) : t.value;
+    state.days[k] = { ...(state.days[k] || {}), [f]: value };
+    return run(() => writeDay(k).then(() => render()), "Enregistré");
+  }
+  if (t.dataset.stock) {
+    const item = state.stock.find(s => s.id === t.dataset.stock);
+    if (!item) return;
+    return run(async () => { item.qty = Number(t.value) || 0; await writeStock(item); render(); }, "Stock mis à jour");
+  }
+  if (t.dataset.course) {
+    state[t.dataset.course === "courseFrom" ? "courseFrom" : "courseTo"] = t.value;
+    render();
+  }
+}
+
+function onClick(e) {
+  const tab = e.target.closest("[data-tab]");
+  if (tab) { state.tab = tab.dataset.tab; state.editRecipe = null; state.editStock = null; return render(); }
+  const b = e.target.closest("[data-act]");
+  if (!b) return;
+  const a = b.dataset.act;
+  if (a === "prev") { state.weekStart = addDays(state.weekStart, -7); render(); }
+  if (a === "next") { state.weekStart = addDays(state.weekStart, 7); render(); }
+  if (a === "today") { state.weekStart = monday(new Date()); render(); }
+  if (a === "print") window.print();
+  if (a === "edit-recipe") { state.editRecipe = b.dataset.id; render(); }
+  if (a === "new-recipe") { state.editRecipe = null; render(); }
+  if (a === "del-recipe" && confirm("Supprimer cette recette ? Elle sera retirée des menus.")) {
+    run(async () => { await removeRecipe(b.dataset.id); state.editRecipe = null; await refresh(); }, "Recette supprimée");
+  }
+  if (a === "del-stock") run(async () => { await removeStock(b.dataset.id); await refresh(); }, "Retiré du stock");
+}
+
+function onSubmit(e) {
+  e.preventDefault();
+  const f = e.target, fd = new FormData(f);
+  if (f.dataset.form === "recipe") {
+    const ingredients = String(fd.get("ingredients") || "").split("\n").map(l => l.trim()).filter(Boolean).map(l => {
+      const [name = "", qty = "", unit = ""] = l.split(";").map(x => x.trim());
+      return { name, qty: parseFloat(qty.replace(",", ".")) || 0, unit };
+    }).filter(i => i.name);
+    const rec = { id: state.editRecipe || uid(), name: String(fd.get("name")).trim(), ingredients };
+    run(async () => { await writeRecipe(rec); state.editRecipe = rec.id; await refresh(); }, "Recette enregistrée");
+  }
+  if (f.dataset.form === "stock") {
+    const item = { id: state.editStock || uid(), name: String(fd.get("name")).trim(), qty: Number(fd.get("qty")) || 0, unit: String(fd.get("unit") || "").trim() };
+    const existing = state.stock.find(s => norm(s.name) === norm(item.name) && norm(s.unit) === norm(item.unit));
+    if (existing) item.id = existing.id, item.qty = Number(existing.qty || 0) + item.qty; // additionne si déjà présent
+    run(async () => { await writeStock(item); state.editStock = null; await refresh(); }, "Ajouté au stock");
+    f.reset();
+  }
+}
+
+// ---------- Connexion (mode partagé) ----------
+function renderLogin(msg) {
+  $("#view").innerHTML = `<form data-form="login" class="card login"><h2>Connexion</h2>
+    <p class="sub">Un lien de connexion est envoyé par e-mail. Pas de mot de passe.</p>
+    <input name="email" type="email" placeholder="ton@email.fr" required>
+    <div class="bar"><button class="primary" type="submit">Recevoir le lien</button></div>
+    <p class="sub">${esc(msg || "")}</p></form>`;
+}
+
+async function boot() {
+  if (SHARED) {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) return renderLogin();
+    $("#who").innerHTML = `<span class="sub">${esc(session.user.email)}</span> <button data-act="logout">Déconnexion</button>`;
+  }
+  await refresh();
+}
+
+// ---------- Démarrage ----------
+document.addEventListener("change", onChange);
+document.addEventListener("click", e => {
+  if (e.target.closest("[data-act='logout']")) return sb && sb.auth.signOut().then(() => location.reload());
+  onClick(e);
+});
+document.addEventListener("submit", e => {
+  if (e.target.dataset.form === "login") {
+    e.preventDefault();
+    const email = new FormData(e.target).get("email");
+    sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.href.split("#")[0] } })
+      .then(({ error }) => renderLogin(error ? "Erreur : " + error.message : "Lien envoyé. Vérifie ta boîte mail."));
+    return;
+  }
+  onSubmit(e);
+});
+
+if (SHARED) sb.auth.onAuthStateChange((_event, session) => { if (session) boot(); });
+boot().catch(e => toast("Erreur de chargement : " + (e.message || e)));

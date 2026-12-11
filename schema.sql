@@ -1,0 +1,35 @@
+-- Schéma Supabase pour l'appli Menus & courses.
+-- À coller dans Supabase > SQL Editor, puis Run.
+
+create table if not exists recipes (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  ingredients jsonb not null default '[]'::jsonb,  -- [{ "name": "pâtes", "qty": 500, "unit": "g" }]
+  created_at timestamptz not null default now()
+);
+
+create table if not exists days (
+  date date primary key,
+  presence text not null default '',               -- '' inconnu, 'non', 'midi', 'soir', 'midi,soir'
+  midi_recipe uuid references recipes(id) on delete set null,
+  midi_text text not null default '',
+  soir_recipe uuid references recipes(id) on delete set null,
+  soir_text text not null default ''
+);
+
+create table if not exists stock (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  qty numeric not null default 0,
+  unit text not null default '',
+  updated_at timestamptz not null default now()
+);
+
+-- Accès réservé aux personnes connectées (magic link par e-mail).
+alter table recipes enable row level security;
+alter table days enable row level security;
+alter table stock enable row level security;
+
+create policy "auth all recipes" on recipes for all to authenticated using (true) with check (true);
+create policy "auth all days" on days for all to authenticated using (true) with check (true);
+create policy "auth all stock" on stock for all to authenticated using (true) with check (true);

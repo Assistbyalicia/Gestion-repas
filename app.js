@@ -115,8 +115,10 @@ function shoppingList(from, to) {
       if (!rec) continue; // le texte libre (Restes, Fond de frigo) n'ajoute rien
       for (const ing of rec.ingredients || []) {
         const key = norm(ing.name) + "|" + norm(ing.unit);
-        need[key] = need[key] || { name: ing.name, unit: ing.unit, qty: 0 };
-        need[key].qty += Number(ing.qty) || 0;
+        need[key] = need[key] || { name: ing.name, unit: ing.unit, qty: 0, estime: false };
+        const q = Number(ing.qty) || 0;
+        need[key].qty += q || 1; // sans quantité : 1 par défaut
+        if (!q) need[key].estime = true;
       }
     }
   }
@@ -193,7 +195,11 @@ function viewStock() {
 
 function viewCourses() {
   const list = shoppingList(state.courseFrom, state.courseTo);
-  const rows = list.map(i => `<tr class="${i.toBuy > 0 ? "" : "done"}"><td>${esc(i.name)}</td><td>${fmt(i.qty)} ${esc(i.unit)}</td><td>${fmt(i.inStock)} ${esc(i.unit)}</td><td><b>${fmt(i.toBuy)} ${esc(i.unit)}</b></td></tr>`).join("");
+  const coches = JSON.parse(localStorage.getItem("courses-coches") || "[]");
+  const rows = list.map(i => {
+    const key = norm(i.name) + "|" + norm(i.unit), c = coches.includes(key);
+    return `<tr class="${c ? "done" : ""}"><td><label><input type="checkbox" data-check="${esc(key)}"${c ? " checked" : ""}> ${esc(i.name)}${i.estime ? ' <span class="sub">(1 par défaut)</span>' : ""}</label></td><td>${fmt(i.qty)} ${esc(i.unit)}</td><td>${fmt(i.inStock)} ${esc(i.unit)}</td><td><b>${fmt(i.toBuy)} ${esc(i.unit)}</b></td></tr>`;
+  }).join("");
   return `<div class="bar"><label>Du <input type="date" data-course="courseFrom" value="${state.courseFrom}"></label>
       <label>au <input type="date" data-course="courseTo" value="${state.courseTo}"></label>
       <button data-act="print">Imprimer</button></div>
@@ -287,6 +293,15 @@ async function boot() {
 
 // ---------- Démarrage ----------
 document.addEventListener("change", onChange);
+// Cases cochées de la liste de courses : gardées dans ce navigateur (utile au magasin, sur téléphone).
+document.addEventListener("change", e => {
+  if (!e.target.dataset.check) return;
+  const s = new Set(JSON.parse(localStorage.getItem("courses-coches") || "[]"));
+  const k = e.target.dataset.check;
+  if (e.target.checked) s.add(k); else s.delete(k);
+  localStorage.setItem("courses-coches", JSON.stringify([...s]));
+  render();
+});
 document.addEventListener("click", e => {
   if (e.target.closest("[data-act='logout']")) return sb && sb.auth.signOut().then(() => location.reload());
   onClick(e);

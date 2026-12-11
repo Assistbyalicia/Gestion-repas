@@ -55,3 +55,6 @@ alter table settings enable row level security;
 grant select, insert, update, delete on settings to authenticated;
 create policy "auth all settings" on settings for all to authenticated using (true) with check (true);
 insert into settings(key, value) values ('fille1', 'Fille 1'), ('fille2', 'Fille 2') on conflict do nothing;
+
+alter table days add column if not exists fille_midi text not null default '';
+alter table days add column if not exists fille_soir text not null default '';

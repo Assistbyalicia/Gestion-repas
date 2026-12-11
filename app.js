@@ -62,7 +62,7 @@ async function loadAll() {
   state.planned = p.data;
   if (!g.error) g.data.forEach(x => { state.settings[x.key] = x.value; });
   state.days = {};
-  d.data.forEach(x => { state.days[x.date] = { fille: x.fille || "", presence: x.presence, midi_recipe: x.midi_recipe, midi_text: x.midi_text, soir_recipe: x.soir_recipe, soir_text: x.soir_text }; });
+  d.data.forEach(x => { state.days[x.date] = { fille: x.fille || "", fille_midi: x.fille_midi || "", fille_soir: x.fille_soir || "", presence: x.presence, midi_recipe: x.midi_recipe, midi_text: x.midi_text, soir_recipe: x.soir_recipe, soir_text: x.soir_text }; });
 }
 
 async function writeDay(k) {
@@ -78,7 +78,7 @@ async function writeDay(k) {
 async function writeDays(keys) {
   if (!SHARED) return persistLocal();
   const rows = keys.map(k => { const x = state.days[k] || {}; return {
-    date: k, fille: x.fille || "", presence: x.presence || "", midi_recipe: x.midi_recipe || null, midi_text: x.midi_text || "",
+    date: k, fille: x.fille || "", fille_midi: x.fille_midi || "", fille_soir: x.fille_soir || "", presence: x.presence || "", midi_recipe: x.midi_recipe || null, midi_text: x.midi_text || "",
     soir_recipe: x.soir_recipe || null, soir_text: x.soir_text || "" }; });
   const { error } = await sb.from("days").upsert(rows);
   if (error) throw error;
@@ -243,12 +243,18 @@ function viewFilles() {
   let cells = ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"].map(x => `<div class="cal-h">${x}</div>`).join("");
   for (let d = new Date(first); d <= last || d.getDay() !== 1; d = addDays(d, 1)) {
     const k = iso(d), f = (state.days[k] || {}).fille || "", out = d.getMonth() !== mo;
-    const fCls = f === "12" ? " f12" : (f ? " f" + f : ""); cells += `<button class="cal-d${out ? " out" : ""}${fCls}" data-act="cycle-fille" data-k="${k}"><b>${d.getDate()}</b><span>${esc(filleLabel(f)) || "&nbsp;"}</span></button>`;
+    const fm = (state.days[k] || {}).fille_midi || "", fs2 = (state.days[k] || {}).fille_soir || "";
+    const fmBadge = fm ? `<span class="mini-badge f${fm === "12" ? "12" : fm}">M</span>` : `<span class="mini-badge off">M</span>`;
+    const fsBadge = fs2 ? `<span class="mini-badge f${fs2 === "12" ? "12" : fs2}">S</span>` : `<span class="mini-badge off">S</span>`;
+    cells += `<div class="cal-d${out ? " out" : ""}"><b>${d.getDate()}</b><div class="cal-slots">
+      <button class="slot-btn${fm ? " f"+fm : ""}" data-act="cycle-slot" data-k="${k}" data-slot="fille_midi" title="Midi">${fmBadge}</button>
+      <button class="slot-btn${fs2 ? " f"+fs2 : ""}" data-act="cycle-slot" data-k="${k}" data-slot="fille_soir" title="Soir">${fsBadge}</button>
+    </div></div>`;
   }
   const opt = v => `<option value="${v}">${v ? esc(filleName(v)) : "Aucune"}</option>`;
   return `<div class="bar"><button data-act="fprev">←</button><b>${MONTHS[mo]} ${y}</b><button data-act="fnext">→</button>
       <span class="legend"><span class="badge f1">${esc(filleName("1"))}</span> <span class="badge f2">${esc(filleName("2"))}</span> <span class="badge f12">${esc(filleName("1"))} &amp; ${esc(filleName("2"))}</span></span></div>
-    <p class="sub">Un clic sur un jour : aucune → ${esc(filleName("1"))} → ${esc(filleName("2"))} → les deux.</p>
+    <p class="sub"><b>M</b> = midi · <b>S</b> = soir. Clic pour cycler : aucune → ${esc(filleName("1"))} → ${esc(filleName("2"))} → les deux.</p>
     <div class="cal">${cells}</div>
     <div class="two" style="margin-top:14px">
       <form data-form="fille-range" class="card"><h2>Remplir une période</h2>
@@ -358,9 +364,9 @@ function onClick(e) {
   if (a === "today") { state.weekStart = monday(new Date()); render(); }
   if (a === "print") window.print();
   if (a === "fprev" || a === "fnext") { const m = state.filleMonth; state.filleMonth = new Date(m.getFullYear(), m.getMonth() + (a === "fnext" ? 1 : -1), 1); render(); }
-  if (a === "cycle-fille") {
-    const k = b.dataset.k, cur = (state.days[k] || {}).fille || "";
-    state.days[k] = { ...(state.days[k] || {}), fille: { "": "1", "1": "2", "2": "12", "12": "" }[cur] || "" };
+  if (a === "cycle-slot") {
+    const k = b.dataset.k, slot2 = b.dataset.slot, cur = (state.days[k] || {})[slot2] || "";
+    state.days[k] = { ...(state.days[k] || {}), [slot2]: { "": "1", "1": "2", "2": "12", "12": "" }[cur] || "" };
     render();
     run(() => writeDay(k));
   }

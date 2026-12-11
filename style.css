@@ -56,3 +56,20 @@ tr.done td{color:var(--muted);text-decoration:line-through}
 :root{--f12b:#f0e8ff;--f12i:#6b32b2}
 @media (prefers-color-scheme:dark){:root{--f12b:#2c1f44;--f12i:#c09fff}}
 .badge.f12,.cal-d.f12{background:var(--f12b);color:var(--f12i)}
+
+/* Vue semaine compacte */
+.meal-row{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.meal-row:last-child{border-bottom:none}
+.meal-day{min-width:90px;font-weight:600;font-size:14px;flex-shrink:0}
+.meal-rec{flex:2;min-width:120px}
+.meal-txt{flex:3;min-width:120px}
+
+/* Calendrier filles - slots midi/soir */
+.cal-d{display:flex;flex-direction:column;align-items:flex-start;min-height:62px;padding:6px;gap:4px}
+.cal-slots{display:flex;gap:4px}
+.slot-btn{padding:2px 6px;font-size:12px;border-radius:6px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:600}
+.slot-btn.f1{background:var(--f1);color:var(--f1i);border-color:var(--f1i)}
+.slot-btn.f2{background:var(--f2);color:var(--f2i);border-color:var(--f2i)}
+.slot-btn.f12{background:var(--f12b);color:var(--f12i);border-color:var(--f12i)}
+.mini-badge{font-size:11px;font-weight:700;padding:1px 4px;border-radius:4px}
+.mini-badge.off{opacity:.35;background:var(--line)}

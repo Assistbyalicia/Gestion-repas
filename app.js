@@ -25,6 +25,8 @@ const state = {
   days: {},           // "2026-12-07" -> {presence, midi_recipe, midi_text, soir_recipe, soir_text}
   planned: [],        // repas prévus sans jour : {id, recipe_id}
   stock: [],          // {id, name, qty, unit}
+  settings: { fille1: "Fille 1", fille2: "Fille 2" },
+  filleMonth: (() => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d; })(),
   tab: "semaine",
   weekStart: monday(new Date()),
   courseFrom: iso(new Date()),
@@ -34,7 +36,7 @@ const state = {
 };
 
 // ---------- Stockage ----------
-const persistLocal = () => localStorage.setItem(LOCAL_KEY, JSON.stringify({ recipes: state.recipes, days: state.days, planned: state.planned, stock: state.stock }));
+const persistLocal = () => localStorage.setItem(LOCAL_KEY, JSON.stringify({ recipes: state.recipes, days: state.days, planned: state.planned, stock: state.stock, settings: state.settings }));
 
 async function loadAll() {
   if (!SHARED) {
@@ -43,32 +45,53 @@ async function loadAll() {
     state.days = raw.days || {};
     state.planned = raw.planned || [];
     state.stock = raw.stock || [];
+    state.settings = { ...state.settings, ...(raw.settings || {}) };
     return;
   }
-  const [r, d, s, p] = await Promise.all([
+  const [r, d, s, p, g] = await Promise.all([
     sb.from("recipes").select("*").order("name"),
     sb.from("days").select("*"),
     sb.from("stock").select("*").order("name"),
     sb.from("planned_meals").select("*").order("created_at"),
+    sb.from("settings").select("*"),
   ]);
   const err = r.error || d.error || s.error || p.error;
   if (err) throw err;
   state.recipes = r.data;
   state.stock = s.data;
   state.planned = p.data;
+  if (!g.error) g.data.forEach(x => { state.settings[x.key] = x.value; });
   state.days = {};
-  d.data.forEach(x => { state.days[x.date] = { presence: x.presence, midi_recipe: x.midi_recipe, midi_text: x.midi_text, soir_recipe: x.soir_recipe, soir_text: x.soir_text }; });
+  d.data.forEach(x => { state.days[x.date] = { fille: x.fille || "", presence: x.presence, midi_recipe: x.midi_recipe, midi_text: x.midi_text, soir_recipe: x.soir_recipe, soir_text: x.soir_text }; });
 }
 
 async function writeDay(k) {
   if (!SHARED) return persistLocal();
   const x = state.days[k] || {};
   const { error } = await sb.from("days").upsert({
-    date: k, presence: x.presence || "", midi_recipe: x.midi_recipe || null, midi_text: x.midi_text || "",
+    date: k, fille: x.fille || "", presence: x.presence || "", midi_recipe: x.midi_recipe || null, midi_text: x.midi_text || "",
     soir_recipe: x.soir_recipe || null, soir_text: x.soir_text || "",
   });
   if (error) throw error;
 }
+
+async function writeDays(keys) {
+  if (!SHARED) return persistLocal();
+  const rows = keys.map(k => { const x = state.days[k] || {}; return {
+    date: k, fille: x.fille || "", presence: x.presence || "", midi_recipe: x.midi_recipe || null, midi_text: x.midi_text || "",
+    soir_recipe: x.soir_recipe || null, soir_text: x.soir_text || "" }; });
+  const { error } = await sb.from("days").upsert(rows);
+  if (error) throw error;
+}
+
+async function writeSetting(key, value) {
+  state.settings[key] = value;
+  if (!SHARED) return persistLocal();
+  const { error } = await sb.from("settings").upsert({ key, value });
+  if (error) throw error;
+}
+
+const filleName = n => n ? (state.settings["fille" + n] || "Fille " + n) : "";
 
 async function writeRecipe(rec) {
   if (!SHARED) { state.recipes = state.recipes.filter(r => r.id !== rec.id).concat(rec); return persistLocal(); }
@@ -160,7 +183,7 @@ function shoppingList(from, to) {
 // ---------- Affichage ----------
 function render() {
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === state.tab));
-  const views = { semaine: viewWeek, recettes: viewRecipes, stock: viewStock, courses: viewCourses };
+  const views = { semaine: viewWeek, filles: viewFilles, recettes: viewRecipes, stock: viewStock, courses: viewCourses };
   $("#view").innerHTML = views[state.tab]();
 }
 
@@ -172,7 +195,7 @@ function viewWeek() {
   for (let i = 0; i < 7; i++) {
     const d = addDays(state.weekStart, i), k = iso(d), day = state.days[k] || {};
     const absent = day.presence === "non";
-    h += `<div class="day${absent ? " off" : ""}"><div class="dh"><b>${DAYS[d.getDay()]} ${d.getDate()}</b><span>${fr(d)}</span></div>
+    h += `<div class="day${absent ? " off" : ""}"><div class="dh"><b>${DAYS[d.getDay()]} ${d.getDate()}</b>${day.fille ? `<span class="badge f${day.fille}">${esc(filleName(day.fille))}</span>` : `<span>${fr(d)}</span>`}</div>
       <label>Présence<select data-day="${k}" data-f="presence">${PRESENCE_OPTS.map(([v, l]) => `<option value="${v}"${v === (day.presence || "") ? " selected" : ""}>${l}</option>`).join("")}</select></label>
       ${slot(k, "midi", "Midi", day)}${slot(k, "soir", "Soir", day)}</div>`;
   }
@@ -210,6 +233,32 @@ function slot(k, s, label, day) {
   return `<div class="slot"><div class="lbl">${label}</div>
     <select data-day="${k}" data-f="${s}_recipe">${opts}</select>
     <input data-day="${k}" data-f="${s}_text" value="${esc(day[s + "_text"])}" placeholder="ou texte libre : Restes, Fond de frigo…"></div>`;
+}
+
+// Présence des filles : un mois, un clic par jour (aucune → fille 1 → fille 2).
+function viewFilles() {
+  const m = state.filleMonth, y = m.getFullYear(), mo = m.getMonth();
+  const first = monday(m), last = new Date(y, mo + 1, 0);
+  let cells = ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"].map(x => `<div class="cal-h">${x}</div>`).join("");
+  for (let d = new Date(first); d <= last || d.getDay() !== 1; d = addDays(d, 1)) {
+    const k = iso(d), f = (state.days[k] || {}).fille || "", out = d.getMonth() !== mo;
+    cells += `<button class="cal-d${out ? " out" : ""}${f ? " f" + f : ""}" data-act="cycle-fille" data-k="${k}"><b>${d.getDate()}</b><span>${esc(filleName(f)) || "&nbsp;"}</span></button>`;
+  }
+  const opt = v => `<option value="${v}">${v ? esc(filleName(v)) : "Aucune"}</option>`;
+  return `<div class="bar"><button data-act="fprev">←</button><b>${MONTHS[mo]} ${y}</b><button data-act="fnext">→</button>
+      <span class="legend"><span class="badge f1">${esc(filleName("1"))}</span> <span class="badge f2">${esc(filleName("2"))}</span></span></div>
+    <p class="sub">Un clic sur un jour : aucune → ${esc(filleName("1"))} → ${esc(filleName("2"))}.</p>
+    <div class="cal">${cells}</div>
+    <div class="two" style="margin-top:14px">
+      <form data-form="fille-range" class="card"><h2>Remplir une période</h2>
+        <div class="row"><input type="date" name="from" required><input type="date" name="to" required></div>
+        <select name="fille">${opt("1")}${opt("2")}${opt("")}</select>
+        <div class="bar"><button class="primary" type="submit">Appliquer</button></div></form>
+      <form data-form="fille-names" class="card"><h2>Prénoms</h2>
+        <input name="fille1" value="${esc(state.settings.fille1)}" placeholder="Fille 1">
+        <input name="fille2" value="${esc(state.settings.fille2)}" placeholder="Fille 2">
+        <div class="bar"><button class="primary" type="submit">Enregistrer</button></div></form>
+    </div>`;
 }
 
 function viewRecipes() {
@@ -307,6 +356,13 @@ function onClick(e) {
   if (a === "next") { state.weekStart = addDays(state.weekStart, 7); render(); }
   if (a === "today") { state.weekStart = monday(new Date()); render(); }
   if (a === "print") window.print();
+  if (a === "fprev" || a === "fnext") { const m = state.filleMonth; state.filleMonth = new Date(m.getFullYear(), m.getMonth() + (a === "fnext" ? 1 : -1), 1); render(); }
+  if (a === "cycle-fille") {
+    const k = b.dataset.k, cur = (state.days[k] || {}).fille || "";
+    state.days[k] = { ...(state.days[k] || {}), fille: { "": "1", "1": "2", "2": "" }[cur] };
+    render();
+    run(() => writeDay(k));
+  }
   if (a === "edit-recipe") { state.editRecipe = b.dataset.id; render(); }
   if (a === "new-recipe") { state.editRecipe = null; render(); }
   if (a === "del-recipe" && confirm("Supprimer cette recette ? Elle sera retirée des menus.")) {
@@ -330,6 +386,16 @@ function onSubmit(e) {
     }).filter(i => i.name);
     const rec = { id: state.editRecipe || uid(), name: String(fd.get("name")).trim(), ingredients };
     run(async () => { await writeRecipe(rec); state.editRecipe = rec.id; await refresh(); }, "Recette enregistrée");
+  }
+  if (f.dataset.form === "fille-range") {
+    const from = fd.get("from"), to = fd.get("to"), v = fd.get("fille");
+    if (!from || !to || from > to) return toast("Période invalide.");
+    const keys = dayRange(from, to);
+    keys.forEach(k => { state.days[k] = { ...(state.days[k] || {}), fille: v }; });
+    run(async () => { await writeDays(keys); render(); }, `${keys.length} jours enregistrés`);
+  }
+  if (f.dataset.form === "fille-names") {
+    run(async () => { await writeSetting("fille1", String(fd.get("fille1")).trim() || "Fille 1"); await writeSetting("fille2", String(fd.get("fille2")).trim() || "Fille 2"); render(); }, "Prénoms enregistrés");
   }
   if (f.dataset.form === "planned") {
     const recipeId = fd.get("recipe");

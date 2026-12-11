@@ -36,3 +36,13 @@ create policy "auth all stock" on stock for all to authenticated using (true) wi
 
 -- Droits de base pour les personnes connectées (sans eux : "permission denied").
 grant select, insert, update, delete on recipes, days, stock to authenticated;
+
+-- Repas prévus sans jour précis (à placer plus tard).
+create table if not exists planned_meals (
+  id uuid primary key default gen_random_uuid(),
+  recipe_id uuid not null references recipes(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+alter table planned_meals enable row level security;
+grant select, insert, update, delete on planned_meals to authenticated;
+create policy "auth all planned" on planned_meals for all to authenticated using (true) with check (true);

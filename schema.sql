@@ -46,3 +46,12 @@ create table if not exists planned_meals (
 alter table planned_meals enable row level security;
 grant select, insert, update, delete on planned_meals to authenticated;
 create policy "auth all planned" on planned_meals for all to authenticated using (true) with check (true);
+
+-- Présence des filles (jamais ensemble) : '' aucune, '1' fille 1, '2' fille 2.
+alter table days add column if not exists fille text not null default '';
+-- Réglages (prénoms des filles).
+create table if not exists settings (key text primary key, value text not null default '');
+alter table settings enable row level security;
+grant select, insert, update, delete on settings to authenticated;
+create policy "auth all settings" on settings for all to authenticated using (true) with check (true);
+insert into settings(key, value) values ('fille1', 'Fille 1'), ('fille2', 'Fille 2') on conflict do nothing;

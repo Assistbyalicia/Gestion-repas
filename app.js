@@ -214,6 +214,11 @@ function daySelect(attr, sel) {
   return `<select ${attr} class="pdaysel"><option value="">— à placer —</option>${days.map(d => { const k = iso(d); return `<option value="${k}"${sel === k ? " selected" : ""}>${DAYS[d.getDay()]} ${d.getDate()} · ${esc(label(k))}</option>`; }).join("")}</select>`;
 }
 
+// Champ recette : on tape, la liste se filtre ; un nom inconnu crée la recette.
+function recipeField() {
+  return `<input name="recipe" list="rlist" placeholder="Tape un plat…" autocomplete="off" required><datalist id="rlist">${state.recipes.map(r => `<option value="${esc(r.name)}"></option>`).join("")}</datalist>`;
+}
+
 function viewWeek() {
   const start = state.weekStart, end = addDays(start, 6);
   const days = [...Array(7)].map((_, i) => addDays(start, i));
@@ -239,7 +244,7 @@ function viewWeek() {
     <div class="card"><h2>Choisir des repas (${unplaced.length} sans jour)</h2>
       ${unplaced.map(p => { const rec = state.recipes.find(r => r.id === p.recipe_id); return `<div class="row planned-item"><b>${esc(rec ? rec.name : "Recette supprimée")}</b>
         ${daySelect(`data-pday="${p.id}"`, "")}<button data-act="del-planned" data-id="${p.id}">Retirer</button></div>`; }).join("") || '<div class="sub">Rien à placer.</div>'}
-      <form data-form="planned" class="row" style="margin-top:8px"><select name="recipe">${state.recipes.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join("")}</select>
+      <form data-form="planned" class="row" style="margin-top:8px">${recipeField()}
         <button class="primary" type="submit">Ajouter sans jour</button></form></div>`;
 }
 
@@ -256,7 +261,7 @@ function viewPlanning() {
   };
   return `<div class="card planned"><h2>Repas prévus (${state.planned.length})</h2>
     ${list.map(row).join("") || '<div class="sub">Aucun repas prévu.</div>'}
-    <form data-form="planned" class="row" style="margin-top:8px"><select name="recipe">${recOpts}</select>
+    <form data-form="planned" class="row" style="margin-top:8px">${recipeField()}
       <input type="date" name="day" title="Jour (facultatif)"><button class="primary" type="submit">Ajouter</button></form></div>`;
 }
 
@@ -441,8 +446,12 @@ function onSubmit(e) {
     run(async () => { await writeSetting("fille1", String(fd.get("fille1")).trim() || "Fille 1"); await writeSetting("fille2", String(fd.get("fille2")).trim() || "Fille 2"); render(); }, "Prénoms enregistrés");
   }
   if (f.dataset.form === "planned") {
-    const recipeId = fd.get("recipe"), day = fd.get("day") || "";
-    if (recipeId) run(async () => { await addPlanned(recipeId, day); await refresh(); }, "Repas ajouté");
+    const name = String(fd.get("recipe") || "").trim(), day = fd.get("day") || "";
+    if (name) run(async () => {
+      let rec = state.recipes.find(r => norm(r.name) === norm(name));
+      if (!rec) { rec = { id: uid(), name, ingredients: [] }; await writeRecipe(rec); }
+      await addPlanned(rec.id, day); await refresh();
+    }, "Repas ajouté");
   }
   if (f.dataset.form === "stock") {
     const item = { id: state.editStock || uid(), name: String(fd.get("name")).trim(), qty: Number(fd.get("qty")) || 0, unit: String(fd.get("unit") || "").trim() };

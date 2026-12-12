@@ -593,7 +593,7 @@ img.photo { width: 100%; max-height: 220px; object-fit: cover; border-radius: va
 .inline-edit:focus { background: var(--card); border-radius: 3px; box-shadow: 0 0 0 1px var(--accent) }
 .min-label { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; flex: none }
 .min-qty { width: 50px; font-size: 12px; padding: 2px 4px }
-.unit-sm { font-size: 12px; padding: 2px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); max-width: 58px }
+.unit-sm { font-size: 12px; padding: 2px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); max-width: 80px }
 .cat-sel { font-size: 11px; padding: 2px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); width: 100%; max-width: 120px }
 .icon-btn { background: none; border: none; cursor: pointer; padding: 2px 4px; font-size: 14px; opacity: .55 }
 .icon-btn:hover { opacity: 1 }

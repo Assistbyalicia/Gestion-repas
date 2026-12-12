@@ -314,6 +314,15 @@ function ingLine(rec) {
   return rec.ingredients.map(i => esc(i.name) + (Number(i.qty) ? " " + fmt(i.qty) + (i.unit ? " " + esc(i.unit) : "") : "")).join(" · ");
 }
 
+// Depuis quand ce plat a été fait (repas à une date passée ou aujourd'hui).
+function lastMadeLabel(recipeId) {
+  const t = iso(new Date());
+  const past = state.planned.filter(x => x.recipe_id === recipeId && x.day && x.day <= t).map(x => x.day).sort();
+  if (!past.length) return "jamais faite";
+  const diff = Math.round((new Date(t + "T00:00") - new Date(past[past.length - 1] + "T00:00")) / 86400000);
+  return diff === 0 ? "faite aujourd'hui" : `faite il y a ${diff} j`;
+}
+
 // Nom d'un repas prévu : recette cliquable, ou repas libre (texte).
 function mealName(p) {
   const rec = state.recipes.find(r => r.id === p.recipe_id);
@@ -398,9 +407,10 @@ function viewWeek() {
   return `<div class="bar"><button data-act="prev">←</button><b>Du ${fr(start)} au ${fr(end)}</b><button data-act="next">→</button><button data-act="today">Aujourd’hui</button></div>
     <div class="card choisir"><h2>Choisir des repas (${unplaced.length} sans jour)</h2>
       <div class="drop" data-dropday="" data-dropslot=""><div class="meal-cards">${unplaced.map(p => { const rec = state.recipes.find(r => r.id === p.recipe_id); return `<div class="row planned-item" draggable="true" data-drag="${p.id}">${mealName(p)}
-        ${peopleSelect(p)}<button data-act="del-planned" data-id="${p.id}">Retirer</button></div>`; }).join("") || '<div class="sub">Rien à placer.</div>'}</div></div>
+        ${rec ? `<span class="sub">${esc(lastMadeLabel(rec.id))}</span>` : ""}${peopleSelect(p)}<button data-act="del-planned" data-id="${p.id}">Retirer</button></div>`; }).join("") || '<div class="sub">Rien à placer.</div>'}</div></div>
       <form data-form="planned" class="row" style="margin-top:8px">${recipeField()}
-        <button class="primary" type="submit">Ajouter sans jour</button></form></div>
+        <input type="date" name="day" title="Jour, pour un repas déjà fait (facultatif)">
+        <button class="primary" type="submit">Ajouter</button></form></div>
     <div class="card" style="margin-top:12px"><h2>Repas prévus (${weekRows.length})</h2>
       <div class="day-grid">${dayBlocks}</div></div>
     ${legend}

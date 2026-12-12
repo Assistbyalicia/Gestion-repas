@@ -457,55 +457,62 @@ function historySection() {
   return `<details class="card hist-box"${state.showHistory ? " open" : ""}><summary data-act="toggle-history"><b>Semaines passées</b> (${weeks.reduce((a, w) => a + w.meals.length, 0)} repas)</summary>${rows}</details>`;
 }
 
+async function markDone(id) {
+  const p = state.planned.find(x => x.id === id);
+  if (!p || p.consumed) return;
+  const yesterday = iso(addDays(new Date(), -1));
+  p.day = yesterday;
+  if (!SHARED) persistLocal();
+  else { const { error } = await sb.from("planned_meals").update({ day: yesterday }).eq("id", id); if (error) throw error; }
+  await syncConsumption();
+}
+
 function viewWeek() {
   const start = state.weekStart, end = addDays(start, 6);
   const days = [...Array(7)].map((_, i) => addDays(start, i));
-  const tiles = days.map(d => {
-    const k = iso(d), w = girlsOf(k);
-    const cls = w.length === 2 ? "f12" : w.length === 1 ? "f" + w[0] : "none";
-    const txt = w.length === 0 ? "Personne" : w.length === 2 ? "Les deux" : filleName(w[0]);
-    const dv = state.days[k] || {};
-    const sel = (slot, cur) => `<select class="fsel" data-day="${k}" data-fslot="${slot}" title="${slot === "fille_midi" ? "Midi" : "Soir"}"><option value="">—</option><option value="1"${cur === "1" ? " selected" : ""}>${esc(filleName("1"))}</option><option value="2"${cur === "2" ? " selected" : ""}>${esc(filleName("2"))}</option><option value="12"${cur === "12" ? " selected" : ""}>les deux</option></select>`;
-    return `<div class="tile ${cls}"><b>${DAYS[d.getDay()]} ${d.getDate()}</b><small>${esc(txt)}</small>${sel("fille_midi", dv.fille_midi)}${sel("fille_soir", dv.fille_soir)}</div>`;
+  const todayIso = iso(new Date());
+
+  const presenceStrip = days.map(d => {
+    const k = iso(d), dv = state.days[k] || {};
+    const fMidi = dv.fille_midi || "", fSoir = dv.fille_soir || "";
+    const mkSel = (slot, cur) => `<select class="fsel fsel-sm" data-day="${k}" data-fslot="${slot}" title="${slot === "fille_midi" ? "Midi" : "Soir"}"><option value="">—</option><option value="1"${cur==="1"?" selected":""}>${esc(filleName("1"))}</option><option value="2"${cur==="2"?" selected":""}>${esc(filleName("2"))}</option><option value="12"${cur==="12"?" selected":""}>Les deux</option></select>`;
+    return `<div class="day-chip${k === todayIso ? " today" : ""}"><b>${DAYS[d.getDay()].slice(0,3)} ${d.getDate()}</b><div class="fsel-row"><span class="fsel-lbl">🌞</span>${mkSel("fille_midi", fMidi)}<span class="fsel-lbl">🌙</span>${mkSel("fille_soir", fSoir)}</div></div>`;
   }).join("");
-  const legend = `<div class="legend-l"><span class="tile none mini">Personne</span><span class="tile f1 mini">${esc(filleName("1"))}</span><span class="tile f2 mini">${esc(filleName("2"))}</span><span class="tile f12 mini">Les deux</span></div>`;
+
   const sIso = iso(start), eIso = iso(end);
-  const weekRows = state.planned.filter(p => p.day && p.day >= sIso && p.day <= eIso).sort((a, b) => a.day < b.day ? -1 : 1);
-  // Une carte par jour (7 jours) : zones midi, soir et « à choisir », où l'on glisse les repas.
-  const presenceSlot = (k, slot) => { const v = (state.days[k] || {})["fille_" + slot] || ""; return v === "12" ? "2 filles" : v ? "1 fille : " + filleName(v) : "Personne"; };
-  const mealLine = p => {
-    const rec = state.recipes.find(r => r.id === p.recipe_id);
-    return `<div class="meal-line" draggable="true" data-drag="${p.id}"><span>${mealName(p)}</span><span class="sub">${peopleOf(p)} pers.</span><button data-act="unplace" data-id="${p.id}">Annuler</button><div class="sub ing">${ingLine(rec)}</div></div>`;
-  };
-  const dayBlocks = [...Array(7)].map((_, i) => iso(addDays(state.weekStart, i))).map(k => {
-    const rows = weekRows.filter(p => p.day === k);
-    const d = new Date(k + "T00:00");
-    const zone = (slot, label) => {
-      const r = rows.filter(p => (p.slot || "") === slot);
-      return `<div class="drop" data-dropday="${k}" data-dropslot="${slot}"><div class="slot-head">${label}${slot ? " · " + esc(presenceSlot(k, slot)) : ""}</div>${r.map(mealLine).join("") || '<div class="sub empty">Glisser un repas ici</div>'}</div>`;
-    };
-    const free = rows.some(p => !p.slot) ? zone("", "Créneau à choisir") : "";
-    return `<div class="day-card"><div class="dh"><b>${DAYS[d.getDay()]} ${d.getDate()}</b></div>${zone("midi", "Midi")}${zone("soir", "Soir")}${free}</div>`;
+  const weekMeals = state.planned.filter(p => !p.day || (p.day >= sIso && p.day <= eIso));
+
+  const dayOptions = (selected) => `<option value="">Sans jour</option>` + days.map(d => {
+    const k = iso(d), dv = state.days[k] || {};
+    const f = dv.fille_midi || dv.fille_soir || "";
+    const extra = f ? ` (${f === "12" ? "2 filles" : "1 fille"})` : "";
+    return `<option value="${k}"${selected===k?" selected":""}>${DAYS[d.getDay()].slice(0,3)} ${d.getDate()}${extra}</option>`;
   }).join("");
-  const unplaced = state.planned.filter(p => !p.day);
-  const row = p => {
-    const rec = state.recipes.find(r => r.id === p.recipe_id), d = new Date(p.day + "T00:00");
-    return `<div class="row planned-item">${mealName(p)}<span class="sub">${peopleOf(p)} pers.</span><button data-act="unplace" data-id="${p.id}">Annuler</button><div class="sub ing">${ingLine(rec)}</div></div>`;
-  };
+
+  const tirageHtml = state.tirage && weekMeals.some(p => p.id === state.tirage)
+    ? (() => {
+        const tp = weekMeals.find(p => p.id === state.tirage);
+        const tr = tp && state.recipes.find(r => r.id === tp.recipe_id);
+        return `<div class="tirage"><span>Suggestion : <b>${esc(tr ? tr.name : (tp && tp.label) || "Repas")}</b></span><button data-act="tirage">Relancer</button><button data-act="tirage-close">Fermer</button></div>`;
+      })()
+    : "";
+
+  const mealRows = weekMeals.length
+    ? weekMeals.map(p => {
+        const rec = state.recipes.find(r => r.id === p.recipe_id);
+        const done = !!p.consumed;
+        return `<div class="meal-row${done ? " done" : ""}"><div class="meal-info"><span class="meal-name">${esc(rec ? rec.name : p.label || "Repas")}</span>${rec ? `<span class="sub">${esc(lastMadeLabel(rec.id))}</span>` : ""}</div><div class="meal-controls"><select class="day-sel" data-pday="${p.id}">${dayOptions(p.day || "")}</select><span class="ppl-badge">${peopleOf(p)} pers.</span>${done ? `<span class="done-badge">✓ Fait</span>` : `<button class="btn-done" data-act="mark-done" data-id="${p.id}">✓ Fait</button>`}<button class="icon-btn" data-act="del-planned" data-id="${p.id}" title="Retirer">🗑</button></div></div>`;
+      }).join("")
+    : `<p class="sub" style="margin:12px 0">Aucun repas pour cette semaine — ajoutes-en ci-dessous.</p>`;
+
   return `${bannerCeSoir()}
     <div class="bar week-nav"><button data-act="prev">←</button><b>Du ${fr(start)} au ${fr(end)}</b><button data-act="next">→</button><button data-act="today">Aujourd'hui</button></div>
-    <div class="card" style="margin-bottom:12px">
-      <div class="day-grid">${dayBlocks}</div>
-    </div>
-    ${legend}
-    <div class="tiles">${tiles}</div>
-    <div class="card choisir" style="margin-top:12px">
-      <div class="bar" style="margin-bottom:6px"><h2 style="margin:0">Repas de la semaine (${unplaced.length} sans jour) </h2><button data-act="tirage">🎲 Tirer au sort</button></div>
-      ${state.tirage && unplaced.some(p => p.id === state.tirage) ? (() => { const tp = unplaced.find(p => p.id === state.tirage), tr = state.recipes.find(r => r.id === tp.recipe_id); return `<div class="tirage"><span>Aujourd'hui : <b>${esc(tr ? tr.name : tp.label || "Repas")}</b></span><button class="primary" data-act="tirage-place" data-slot="midi">Midi</button><button class="primary" data-act="tirage-place" data-slot="soir">Soir</button><button data-act="tirage">Relancer</button><button data-act="tirage-close">Fermer</button></div>`; })() : ""}
-      <div class="drop" data-dropday="" data-dropslot=""><div class="meal-cards">${unplaced.map(p => { const rec = state.recipes.find(r => r.id === p.recipe_id); return `<div class="row planned-item" draggable="true" data-drag="${p.id}">${mealName(p)}
-        ${rec ? `<span class="sub">${esc(lastMadeLabel(rec.id))}</span>` : ""}${peopleSelect(p)}<button data-act="del-planned" data-id="${p.id}">Retirer</button></div>`; }).join("") || '<div class="sub">Rien à placer.</div>'}</div></div>
-      <form data-form="planned" class="row" style="margin-top:8px">${recipeField()}
-        <button class="primary" type="submit">+ Ajouter</button></form>
+    <div class="card presence-card"><div class="presence-strip">${presenceStrip}</div></div>
+    <div class="card">
+      <div class="bar" style="margin-bottom:8px"><h2 style="margin:0">Repas de la semaine (${weekMeals.length})</h2><button data-act="tirage">🎲 Tirer au sort</button></div>
+      ${tirageHtml}
+      <form data-form="planned" class="row add-meal-form">${recipeField()}<button class="primary" type="submit">+ Ajouter</button></form>
+      <div class="meal-list">${mealRows}</div>
     </div>
     ${historySection()}`;
 }
@@ -820,6 +827,7 @@ function onClick(e) {
   if (a === "ing-add") { readDraft(); state.draftIngs.push({ name: "", qty: "", unit: "" }); return render(); }
   if (a === "ing-del") { readDraft(); state.draftIngs.splice(Number(b.dataset.i), 1); if (!state.draftIngs.length) state.draftIngs.push({ name: "", qty: "", unit: "" }); return render(); }
   if (a === "unplace") run(() => movePlanned(b.dataset.id, "").then(render), "Repas remis à choisir");
+  if (a === "mark-done") run(() => markDone(b.dataset.id).then(render), "✓ Repas fait !");
   if (a === "rate") {
     const rec = state.recipes.find(r => r.id === b.dataset.id);
     if (rec) { const n = Number(b.dataset.n); rec.rating = rec.rating === n ? null : n; run(() => writeRecipe(rec).then(render), "Note enregistrée"); }

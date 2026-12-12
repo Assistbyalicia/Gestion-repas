@@ -609,3 +609,27 @@ img.photo { width: 100%; max-height: 220px; object-fit: cover; border-radius: va
 .low-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px }
 .low-list span { font-size: 12px; background: #fdecea; color: #c0392b; border-radius: var(--radius-sm); padding: 2px 8px }
 .min-qty { max-width: 60px; font-size: 11px }
+
+/* --- Semaine : nouvelle mise en page --- */
+.presence-card { overflow-x: auto; padding: 10px 12px }
+.presence-strip { display: flex; gap: 8px; min-width: max-content }
+.day-chip { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-width: 115px }
+.day-chip.today { border-color: var(--accent); background: var(--soft) }
+.day-chip b { display: block; font-size: 13px; margin-bottom: 5px; text-transform: capitalize }
+.fsel-row { display: flex; align-items: center; gap: 3px; flex-wrap: wrap }
+.fsel-lbl { font-size: 12px; opacity: .7 }
+.fsel-sm { font-size: 11px; padding: 2px 3px; max-width: 88px; border: 1px solid var(--line); border-radius: 4px; background: var(--card) }
+
+.meal-list { margin-top: 4px }
+.meal-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--line); gap: 8px; flex-wrap: wrap }
+.meal-row:last-child { border-bottom: none }
+.meal-row.done { opacity: .45 }
+.meal-info { flex: 1; min-width: 120px }
+.meal-name { font-weight: 600; font-size: 15px; display: block }
+.meal-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
+.ppl-badge { font-size: 12px; color: var(--muted); white-space: nowrap }
+.btn-done { background: #2d8a4e; color: #fff; border: none; border-radius: 6px; padding: 5px 12px; font-size: 13px; cursor: pointer; white-space: nowrap; font-weight: 600 }
+.btn-done:hover { background: #237040 }
+.done-badge { color: #2d8a4e; font-size: 13px; font-weight: 700; white-space: nowrap }
+.day-sel { font-size: 12px; max-width: 140px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg) }
+.add-meal-form { margin-bottom: 10px }

@@ -144,13 +144,25 @@ async function renameStock(id, name) {
 async function movePlanned(id, day) {
   const p = state.planned.find(x => x.id === id);
   if (!p) return;
-  const nw = day || null;
-  if (!p.day && nw) await adjustStock(p.recipe_id, -1, peopleOf(p, nw));
-  if (p.day && !nw) await adjustStock(p.recipe_id, +1, peopleOf(p));
-  p.day = nw;
-  if (!SHARED) return persistLocal();
-  const { error } = await sb.from("planned_meals").update({ day: p.day }).eq("id", id);
-  if (error) throw error;
+  p.day = day || null;
+  if (!SHARED) persistLocal();
+  else { const { error } = await sb.from("planned_meals").update({ day: p.day }).eq("id", id); if (error) throw error; }
+  await syncConsumption();
+}
+
+// Stock : un repas est consommé une fois son jour passé ; il est rendu si on le remet à un jour à venir ou à choisir.
+async function syncConsumption() {
+  const today = iso(new Date());
+  let changed = false;
+  for (const p of state.planned) {
+    if (!p.recipe_id) continue;
+    const past = !!p.day && p.day < today;
+    if (past && !p.consumed) { await adjustStock(p.recipe_id, -1, peopleOf(p)); p.consumed = true; changed = true; }
+    else if (!past && p.consumed) { await adjustStock(p.recipe_id, +1, peopleOf(p)); p.consumed = false; changed = true; }
+    else continue;
+    if (SHARED) { const { error } = await sb.from("planned_meals").update({ consumed: p.consumed }).eq("id", p.id); if (error) throw error; }
+  }
+  if (changed && !SHARED) persistLocal();
 }
 
 async function setPeople(id, n) {
@@ -198,6 +210,7 @@ async function removeStock(id) {
 
 async function refresh() {
   await loadAll();
+  await syncConsumption();
   render();
 }
 
@@ -658,7 +671,7 @@ function onClick(e) {
     run(async () => { await removeRecipe(b.dataset.id); state.editRecipe = null; await refresh(); }, "Recette supprimée");
   }
   if (a === "del-stock") run(async () => { await removeStock(b.dataset.id); await refresh(); }, "Retiré du stock");
-  if (a === "del-planned") run(async () => { const p = state.planned.find(x => x.id === b.dataset.id); if (p && p.day) await adjustStock(p.recipe_id, +1, peopleOf(p)); await removePlanned(b.dataset.id); await refresh(); }, "Retiré des prévus");
+  if (a === "del-planned") run(async () => { const p = state.planned.find(x => x.id === b.dataset.id); if (p && p.consumed) await adjustStock(p.recipe_id, +1, peopleOf(p)); await removePlanned(b.dataset.id); await refresh(); }, "Retiré des prévus");
   if (a === "open-recipe") { state.openRecipe = b.dataset.id; return render(); }
   if (a === "close-recipe") { state.openRecipe = null; return render(); }
   if (a === "edit-from-modal") { state.tab = "recettes"; state.editRecipe = b.dataset.id; state.openRecipe = null; return render(); }

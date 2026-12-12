@@ -144,8 +144,8 @@ async function movePlanned(id, day) {
   const p = state.planned.find(x => x.id === id);
   if (!p) return;
   const nw = day || null;
-  if (!p.day && nw) await adjustStock(p.recipe_id, -1, p.people);
-  if (p.day && !nw) await adjustStock(p.recipe_id, +1, p.people);
+  if (!p.day && nw) await adjustStock(p.recipe_id, -1, peopleOf(p, nw));
+  if (p.day && !nw) await adjustStock(p.recipe_id, +1, peopleOf(p));
   p.day = nw;
   if (!SHARED) return persistLocal();
   const { error } = await sb.from("planned_meals").update({ day: p.day }).eq("id", id);
@@ -222,7 +222,7 @@ function shoppingList(from, to) {
   // Repas prévus : sans jour, ou placés dans la période
   for (const p of state.planned.filter(x => !x.day || (x.day >= from && x.day <= to))) {
     const rec = state.recipes.find(r => r.id === p.recipe_id);
-    if (rec) addRecipe(rec, p.people);
+    if (rec) addRecipe(rec, peopleOf(p));
   }
   return Object.values(need).map(n => {
     const inStock = state.stock
@@ -287,11 +287,23 @@ function shrinkImage(file) {
 }
 
 // Facteur d'échelle : quantités de la recette ramenées au nombre de personnes réglé.
-function factorOf(rec, people) { return (Number(people) || Number(state.settings.personnes) || 3) / (Number(rec.servings) || 4); }
+function factorOf(rec, people) { return (Number(people) || 2) / (Number(rec.servings) || 4); }
+
+// Personnes d'un repas : base (toi + ton conjoint) + filles présentes sur son créneau. Un choix 2/3/4 passe avant.
+function peopleOf(p, day = p.day) {
+  if (p.people) return Number(p.people);
+  const base = Number(state.settings.personnes) || 2;
+  if (!day) return base;
+  const dv = state.days[day] || {};
+  const girls = new Set();
+  const add = v => { if (v === "12") { girls.add("1"); girls.add("2"); } else if (v) girls.add(v); };
+  if (p.slot) add(dv["fille_" + p.slot]); else { add(dv.fille_midi); add(dv.fille_soir); }
+  return base + girls.size;
+}
 
 // Nombre de personnes d'un repas prévu : 2, 3 ou 4 (vide = réglage par défaut).
 function peopleSelect(p) {
-  return `<select class="ppl" data-ppl="${p.id}"><option value="">Personnes ?</option>${[2, 3, 4].map(n => `<option value="${n}"${Number(p.people) === n ? " selected" : ""}>${n} pers.</option>`).join("")}</select>`;
+  return `<select class="ppl" data-ppl="${p.id}"><option value="">Auto (${peopleOf(p)})</option>${[2, 3, 4].map(n => `<option value="${n}"${Number(p.people) === n ? " selected" : ""}>${n} pers.</option>`).join("")}</select>`;
 }
 
 // Ingrédients d'une recette, sur une ligne.
@@ -355,7 +367,7 @@ function viewWeek() {
   const presenceSlot = (k, slot) => { const v = (state.days[k] || {})["fille_" + slot] || ""; return v === "12" ? "2 filles" : v ? "1 fille : " + filleName(v) : "Personne"; };
   const mealLine = p => {
     const rec = state.recipes.find(r => r.id === p.recipe_id);
-    return `<div class="meal-line"><span>${recLink(rec)}</span><span class="sub">${Number(p.people) || Number(state.settings.personnes) || 3} pers.</span><button data-act="unplace" data-id="${p.id}">Annuler</button><div class="sub ing">${ingLine(rec)}</div></div>`;
+    return `<div class="meal-line"><span>${recLink(rec)}</span><span class="sub">${peopleOf(p)} pers.</span><button data-act="unplace" data-id="${p.id}">Annuler</button><div class="sub ing">${ingLine(rec)}</div></div>`;
   };
   const dayBlocks = [...Array(7)].map((_, i) => iso(addDays(state.weekStart, i))).map(k => {
     const rows = weekRows.filter(p => p.day === k);
@@ -471,7 +483,7 @@ function viewRecipes() {
         ${state.editRecipe ? '<button type="button" data-act="del-recipe" data-id="' + state.editRecipe + '">Supprimer</button>' : ""}</div>
     </form>
     <details class="card units-box" style="grid-column:1/-1"><summary class="sub">Réglages : personnes pour les courses, mes unités</summary>
-      <label>Nombre de personnes (courses et stock)</label><input type="number" min="1" data-personnes value="${state.settings.personnes ?? 3}">
+      <label>Personnes de base (toi et ton conjoint)</label><input type="number" min="1" data-personnes value="${state.settings.personnes ?? 2}">
       <input data-units value="${esc(state.settings.units ?? DEFAULT_UNITS)}"></details></div>`;
 }
 
@@ -550,7 +562,7 @@ document.addEventListener("input", e => {
 function onChange(e) {
   const t = e.target;
   if (t.dataset.personnes !== undefined) {
-    return run(() => writeSetting("personnes", String(Math.max(1, parseInt(t.value) || 3))).then(render), "Nombre de personnes enregistré");
+    return run(() => writeSetting("personnes", String(Math.max(1, parseInt(t.value) || 2))).then(render), "Nombre de personnes enregistré");
   }
   if (t.dataset.units !== undefined) {
     readDraft();
@@ -624,7 +636,7 @@ function onClick(e) {
     run(async () => { await removeRecipe(b.dataset.id); state.editRecipe = null; await refresh(); }, "Recette supprimée");
   }
   if (a === "del-stock") run(async () => { await removeStock(b.dataset.id); await refresh(); }, "Retiré du stock");
-  if (a === "del-planned") run(async () => { const p = state.planned.find(x => x.id === b.dataset.id); if (p && p.day) await adjustStock(p.recipe_id, +1, p.people); await removePlanned(b.dataset.id); await refresh(); }, "Retiré des prévus");
+  if (a === "del-planned") run(async () => { const p = state.planned.find(x => x.id === b.dataset.id); if (p && p.day) await adjustStock(p.recipe_id, +1, peopleOf(p)); await removePlanned(b.dataset.id); await refresh(); }, "Retiré des prévus");
   if (a === "open-recipe") { state.openRecipe = b.dataset.id; return render(); }
   if (a === "close-recipe") { state.openRecipe = null; return render(); }
   if (a === "edit-from-modal") { state.tab = "recettes"; state.editRecipe = b.dataset.id; state.openRecipe = null; return render(); }

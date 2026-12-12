@@ -126,6 +126,20 @@ async function adjustStock(recipeId, dir) {
   }
 }
 
+// Renommer un produit : le nom suit aussi dans les recettes liées.
+async function renameStock(id, name) {
+  const item = state.stock.find(x => x.id === id);
+  name = String(name || "").trim();
+  if (!item || !name || name === item.name) return;
+  item.name = name;
+  await writeStock(item);
+  for (const r of state.recipes) {
+    if (!(r.ingredients || []).some(i => i.sid === id)) continue;
+    r.ingredients.forEach(i => { if (i.sid === id) i.name = name; });
+    await writeRecipe(r);
+  }
+}
+
 async function movePlanned(id, day) {
   const p = state.planned.find(x => x.id === id);
   if (!p) return;
@@ -385,7 +399,7 @@ function viewStock() {
   const s = state.stock.find(x => x.id === state.editStock) || { name: "", qty: "", unit: "" };
   return `<div class="two">
     <div><h2>Stock (${state.stock.length})</h2>
-      ${state.stock.map(x => `<div class="card row"><b>${esc(x.name)}</b><span class="sub ing">Utilisé dans : ${esc(usedIn(x)) || "aucune recette"}</span>
+      ${state.stock.map(x => `<div class="card row"><input class="sname" value="${esc(x.name)}" data-sname="${x.id}" title="Nom de l'ingrédient"><span class="sub ing">Utilisé dans : ${esc(usedIn(x)) || "aucune recette"}</span>
         <input class="qty" type="number" step="any" min="0" value="${Number(x.qty) || 0}" data-stock="${x.id}"> <span class="sub">${esc(x.unit)}</span>
         <button data-act="del-stock" data-id="${x.id}">Retirer</button></div>`).join("") || '<div class="sub">Stock vide.</div>'}
     </div>
@@ -420,6 +434,7 @@ async function run(fn, ok) {
 
 function onChange(e) {
   const t = e.target;
+  if (t.dataset.sname) return run(() => renameStock(t.dataset.sname, t.value).then(render), "Nom mis à jour");
   if (t.dataset.pday) return run(() => movePlanned(t.dataset.pday, t.value).then(render), "Repas déplacé");
   if (t.dataset.fslot) {
     const k = t.dataset.day;

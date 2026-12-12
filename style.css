@@ -94,3 +94,4 @@ tr.done td{color:var(--muted);text-decoration:line-through}
 .ing-list{margin:6px 0 0;padding-left:18px}
 .ingrow input[name=ing_name]{flex:3}
 .ingrow input.unit{width:90px;flex:none}
+.sname{width:auto;flex:1;min-width:160px;font-weight:600}

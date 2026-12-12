@@ -291,7 +291,7 @@ function factorOf(rec, people) { return (Number(people) || Number(state.settings
 
 // Nombre de personnes d'un repas prévu : 2, 3 ou 4 (vide = réglage par défaut).
 function peopleSelect(p) {
-  return `<select class="ppl" data-ppl="${p.id}"><option value="">${Number(state.settings.personnes) || 3} pers.</option>${[2, 3, 4].map(n => `<option value="${n}"${Number(p.people) === n ? " selected" : ""}>${n} pers.</option>`).join("")}</select>`;
+  return `<select class="ppl" data-ppl="${p.id}"><option value="">Personnes ?</option>${[2, 3, 4].map(n => `<option value="${n}"${Number(p.people) === n ? " selected" : ""}>${n} pers.</option>`).join("")}</select>`;
 }
 
 // Ingrédients d'une recette, sur une ligne.
@@ -351,10 +351,10 @@ function viewWeek() {
     ${legend}
     <div class="tiles">${tiles}</div>
     <div class="card" style="margin-top:12px"><h2>Repas prévus cette semaine (${weekRows.length})</h2>
-      ${weekRows.map(row).join("") || '<div class="sub">Aucun repas prévu sur cette semaine.</div>'}</div>
+      <div class="meal-cards">${weekRows.map(row).join("") || '<div class="sub">Aucun repas prévu sur cette semaine.</div>'}</div></div>
     <div class="card"><h2>Choisir des repas (${unplaced.length} sans jour)</h2>
-      ${unplaced.map(p => { const rec = state.recipes.find(r => r.id === p.recipe_id); return `<div class="row planned-item">${recLink(rec)}
-        ${daySelect(`data-pday="${p.id}"`, "")}${slotSelect(p)}${peopleSelect(p)}<button data-act="del-planned" data-id="${p.id}">Retirer</button><div class="sub ing">${ingLine(rec)}</div></div>`; }).join("") || '<div class="sub">Rien à placer.</div>'}
+      <div class="meal-cards">${unplaced.map(p => { const rec = state.recipes.find(r => r.id === p.recipe_id); return `<div class="row planned-item">${recLink(rec)}
+        ${daySelect(`data-pday="${p.id}"`, "")}${slotSelect(p)}${peopleSelect(p)}<button data-act="del-planned" data-id="${p.id}">Retirer</button><div class="sub ing">${ingLine(rec)}</div></div>`; }).join("") || '<div class="sub">Rien à placer.</div>'}</div>
       <form data-form="planned" class="row" style="margin-top:8px">${recipeField()}
         <button class="primary" type="submit">Ajouter sans jour</button></form></div>`;
 }

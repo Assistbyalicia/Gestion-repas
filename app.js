@@ -340,8 +340,20 @@ function viewFillesCal() {
 function viewFilles() { return viewFillesCal(); }
 
 function viewRecipes() {
-  const r = state.recipes.find(x => x.id === state.editRecipe) || { name: "", ingredients: [] };
-  const lines = (r.ingredients || []).map(i => `${i.name}; ${i.qty}; ${i.unit}`).join("\n");
+  if (state.draftFor !== state.editRecipe) {
+    const cur = state.recipes.find(x => x.id === state.editRecipe);
+    state.draftFor = state.editRecipe;
+    state.draftName = null;
+    state.draftIngs = cur ? (cur.ingredients || []).map(i => ({ name: i.name, qty: i.qty || "", unit: i.unit || "" })) : [];
+    if (!state.draftIngs.length) state.draftIngs = [{ name: "", qty: "", unit: "" }];
+  }
+  const r = state.recipes.find(x => x.id === state.editRecipe) || { name: "" };
+  const stockList = [...new Set(state.stock.map(x => x.name))].map(n => `<option value="${esc(n)}"></option>`).join("");
+  const rows = state.draftIngs.map((i, idx) => `<div class="row ingrow">
+      <input name="ing_name" list="stocklist" value="${esc(i.name)}" placeholder="Ingrédient (tape pour filtrer)" autocomplete="off">
+      <input name="ing_qty" type="number" step="any" min="0" class="qty" value="${esc(i.qty)}" placeholder="Qté">
+      <input name="ing_unit" class="unit" value="${esc(i.unit)}" placeholder="Unité">
+      <button type="button" data-act="ing-del" data-i="${idx}">✕</button></div>`).join("");
   return `<div class="two">
     <div><h2>Recettes (${state.recipes.length})</h2>
       ${state.recipes.map(x => `<div class="card"><div class="row">${recLink(x)}<span class="sub ing">${ingLine(x)}</span>
@@ -349,13 +361,24 @@ function viewRecipes() {
     </div>
     <form data-form="recipe" class="card">
       <h2>${state.editRecipe ? "Modifier la recette" : "Nouvelle recette"}</h2>
-      <input name="name" placeholder="Nom du plat" value="${esc(r.name)}" required>
-      <label>Ingrédients, un par ligne : nom ; quantité ; unité</label>
-      <textarea name="ingredients" rows="8" placeholder="pâtes; 500; g&#10;sauce tomate; 1; pot">${esc(lines)}</textarea>
+      <input name="name" placeholder="Nom du plat" value="${esc(state.draftName ?? r.name)}" required>
+      <label>Ingrédients : choisis dans le stock pour éviter les doublons. Un nouveau nom crée le produit au stock.</label>
+      <datalist id="stocklist">${stockList}</datalist>
+      ${rows}
+      <div class="bar"><button type="button" data-act="ing-add">+ Ingrédient</button></div>
       <div class="bar"><button class="primary" type="submit">Enregistrer</button>
         <button type="button" data-act="new-recipe">Nouvelle</button>
         ${state.editRecipe ? '<button type="button" data-act="del-recipe" data-id="' + state.editRecipe + '">Supprimer</button>' : ""}</div>
     </form></div>`;
+}
+
+// Garde ce qui est tapé dans le formulaire avant de le redessiner.
+function readDraft() {
+  const f = document.querySelector('form[data-form="recipe"]');
+  if (!f) return;
+  const fd = new FormData(f), ns = fd.getAll("ing_name"), qs = fd.getAll("ing_qty"), us = fd.getAll("ing_unit");
+  state.draftName = String(fd.get("name") || "");
+  state.draftIngs = ns.map((n, i) => ({ name: n, qty: qs[i] || "", unit: us[i] || "" }));
 }
 
 function viewStock() {
@@ -457,6 +480,8 @@ function onClick(e) {
   if (a === "open-recipe") { state.openRecipe = b.dataset.id; return render(); }
   if (a === "close-recipe") { state.openRecipe = null; return render(); }
   if (a === "edit-from-modal") { state.tab = "recettes"; state.editRecipe = b.dataset.id; state.openRecipe = null; return render(); }
+  if (a === "ing-add") { readDraft(); state.draftIngs.push({ name: "", qty: "", unit: "" }); return render(); }
+  if (a === "ing-del") { readDraft(); state.draftIngs.splice(Number(b.dataset.i), 1); if (!state.draftIngs.length) state.draftIngs.push({ name: "", qty: "", unit: "" }); return render(); }
   if (a === "unplace") run(() => movePlanned(b.dataset.id, "").then(render), "Repas remis à choisir");
   if (a === "next-week") {
     const p = state.planned.find(x => x.id === b.dataset.id);
@@ -468,10 +493,9 @@ function onSubmit(e) {
   e.preventDefault();
   const f = e.target, fd = new FormData(f);
   if (f.dataset.form === "recipe") {
-    const ingredients = String(fd.get("ingredients") || "").split("\n").map(l => l.trim()).filter(Boolean).map(l => {
-      const [name = "", qty = "", unit = ""] = l.split(";").map(x => x.trim());
-      return { name, qty: parseFloat(qty.replace(",", ".")) || 0, unit };
-    }).filter(i => i.name);
+    const names = fd.getAll("ing_name"), qs = fd.getAll("ing_qty"), us = fd.getAll("ing_unit");
+    const ingredients = names.map((n, i) => ({ name: String(n).trim(), qty: parseFloat(String(qs[i] || "").replace(",", ".")) || 0, unit: String(us[i] || "").trim() }))
+      .filter(x => x.name).filter((x, i, arr) => arr.findIndex(y => norm(y.name) === norm(x.name)) === i);
     const rec = { id: state.editRecipe || uid(), name: String(fd.get("name")).trim(), ingredients };
     run(async () => {
       for (const ing of rec.ingredients) {

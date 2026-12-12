@@ -152,6 +152,15 @@ async function movePlanned(id, day) {
   if (error) throw error;
 }
 
+async function setSlot(id, slot) {
+  const p = state.planned.find(x => x.id === id);
+  if (!p) return;
+  p.slot = slot || null;
+  if (!SHARED) return persistLocal();
+  const { error } = await sb.from("planned_meals").update({ slot: slot || "" }).eq("id", id);
+  if (error) throw error;
+}
+
 async function addPlanned(recipeId, day) {
   const item = { id: uid(), recipe_id: recipeId, day: day || null };
   if (!SHARED) { state.planned.push(item); return persistLocal(); }
@@ -201,16 +210,8 @@ function shoppingList(from, to) {
       if (!q) need[key].estime = true;
     }
   };
-  // Repas placés sur un jour de la période
-  for (const k of dayRange(from, to)) {
-    const day = state.days[k] || {};
-    for (const slot of ["midi", "soir"]) {
-      const rec = state.recipes.find(r => r.id === day[slot + "_recipe"]);
-      if (rec) addRecipe(rec); // le texte libre (Restes, Fond de frigo) n'ajoute rien
-    }
-  }
-  // Repas prévus sans jour : comptés une fois chacun
-  for (const p of state.planned) {
+  // Repas prévus : sans jour, ou placés dans la période
+  for (const p of state.planned.filter(x => !x.day || (x.day >= from && x.day <= to))) {
     const rec = state.recipes.find(r => r.id === p.recipe_id);
     if (rec) addRecipe(rec);
   }
@@ -301,6 +302,17 @@ function recipeModal() {
   </div></div>`;
 }
 
+// Présence pour le midi ou le soir d'un repas prévu.
+function slotHint(p) {
+  if (!p.day) return "";
+  if (!p.slot) return presenceHint(p.day);
+  const v = (state.days[p.day] || {})["fille_" + p.slot] || "";
+  return v === "12" ? "2 filles" : v ? "1 fille : " + filleName(v) : "Personne";
+}
+function slotSelect(p) {
+  return `<select class="pslot" data-pslot="${p.id}"><option value="">midi ou soir ?</option><option value="midi"${p.slot === "midi" ? " selected" : ""}>Midi</option><option value="soir"${p.slot === "soir" ? " selected" : ""}>Soir</option></select>`;
+}
+
 function viewWeek() {
   const start = state.weekStart, end = addDays(start, 6);
   const days = [...Array(7)].map((_, i) => addDays(start, i));
@@ -316,7 +328,7 @@ function viewWeek() {
   const unplaced = state.planned.filter(p => !p.day);
   const row = p => {
     const rec = state.recipes.find(r => r.id === p.recipe_id), d = new Date(p.day + "T00:00");
-    return `<div class="row planned-item">${daySelect(`data-pday="${p.id}"`, p.day)}${recLink(rec)}<span class="sub">${esc(presenceHint(p.day))}</span><button data-act="unplace" data-id="${p.id}">Annuler</button><div class="sub ing">${ingLine(rec)}</div></div>`;
+    return `<div class="row planned-item">${daySelect(`data-pday="${p.id}"`, p.day)}${recLink(rec)}${slotSelect(p)}<span class="sub">${esc(slotHint(p))}</span><button data-act="unplace" data-id="${p.id}">Annuler</button><div class="sub ing">${ingLine(rec)}</div></div>`;
   };
   return `<div class="bar"><button data-act="prev">←</button><b>Du ${fr(start)} au ${fr(end)}</b><button data-act="next">→</button><button data-act="today">Aujourd’hui</button></div>
     ${legend}
@@ -325,7 +337,7 @@ function viewWeek() {
       ${weekRows.map(row).join("") || '<div class="sub">Aucun repas prévu sur cette semaine.</div>'}</div>
     <div class="card"><h2>Choisir des repas (${unplaced.length} sans jour)</h2>
       ${unplaced.map(p => { const rec = state.recipes.find(r => r.id === p.recipe_id); return `<div class="row planned-item">${recLink(rec)}
-        ${daySelect(`data-pday="${p.id}"`, "")}<button data-act="del-planned" data-id="${p.id}">Retirer</button><div class="sub ing">${ingLine(rec)}</div></div>`; }).join("") || '<div class="sub">Rien à placer.</div>'}
+        ${daySelect(`data-pday="${p.id}"`, "")}${slotSelect(p)}<button data-act="del-planned" data-id="${p.id}">Retirer</button><div class="sub ing">${ingLine(rec)}</div></div>`; }).join("") || '<div class="sub">Rien à placer.</div>'}
       <form data-form="planned" class="row" style="margin-top:8px">${recipeField()}
         <button class="primary" type="submit">Ajouter sans jour</button></form></div>`;
 }
@@ -496,6 +508,7 @@ function onChange(e) {
   }
   if (t.dataset.sunit) return run(async () => { const item = state.stock.find(x => x.id === t.dataset.sunit); if (item) { item.unit = t.value; await writeStock(item); } render(); }, "Unité mise à jour");
   if (t.dataset.sname) return run(() => renameStock(t.dataset.sname, t.value).then(render), "Nom mis à jour");
+  if (t.dataset.pslot) return run(() => setSlot(t.dataset.pslot, t.value).then(render), "Créneau enregistré");
   if (t.dataset.pday) return run(() => movePlanned(t.dataset.pday, t.value).then(render), "Repas déplacé");
   if (t.dataset.fslot) {
     const k = t.dataset.day;

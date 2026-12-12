@@ -119,7 +119,7 @@ async function adjustStock(recipeId, dir) {
   if (!rec) return;
   for (const ing of rec.ingredients || []) {
     const q = Number(ing.qty) || 0;
-    const item = q && state.stock.find(x => norm(x.name) === norm(ing.name) && (!norm(x.unit) || norm(x.unit) === norm(ing.unit)));
+    const item = q && stockOf(ing);
     if (!item) continue;
     item.qty = Math.max(0, Number(item.qty || 0) + dir * q);
     await writeStock(item);
@@ -237,6 +237,15 @@ function recipeField() {
   return `<input name="recipe" list="rlist" placeholder="Tape un plat…" autocomplete="off" required><datalist id="rlist">${state.recipes.map(r => `<option value="${esc(r.name)}"></option>`).join("")}</datalist>`;
 }
 
+// Produit du stock lié à un ingrédient : lien direct (sid), sinon même nom.
+function stockOf(ing) {
+  return (ing.sid && state.stock.find(x => x.id === ing.sid)) ||
+    state.stock.find(x => norm(x.name) === norm(ing.name) && (!norm(x.unit) || norm(x.unit) === norm(ing.unit)));
+}
+function usedIn(item) {
+  return state.recipes.filter(r => (r.ingredients || []).some(i => i.sid === item.id || (!i.sid && norm(i.name) === norm(item.name)))).map(r => r.name).join(", ");
+}
+
 // Ingrédients d'une recette, sur une ligne.
 function ingLine(rec) {
   if (!rec || !(rec.ingredients || []).length) return "Pas encore d'ingrédients";
@@ -253,7 +262,7 @@ function recipeModal() {
   const rec = state.recipes.find(r => r.id === state.openRecipe);
   if (!rec) return "";
   const list = (rec.ingredients || []).length
-    ? `<ul class="ing-list">${rec.ingredients.map(i => `<li>${esc(i.name)}${Number(i.qty) ? " — " + fmt(i.qty) + (i.unit ? " " + esc(i.unit) : "") : ""}</li>`).join("")}</ul>`
+    ? `<ul class="ing-list">${rec.ingredients.map(i => { const st = stockOf(i); return `<li>${esc(i.name)}${Number(i.qty) ? " — " + fmt(i.qty) + (i.unit ? " " + esc(i.unit) : "") : ""} <span class="sub">· ${st ? "en stock : " + fmt(st.qty) + (st.unit ? " " + esc(st.unit) : "") : "pas suivi"}</span></li>`; }).join("")}</ul>`
     : `<p class="sub">Pas encore d'ingrédients.</p>`;
   return `<div class="modal-bg"><div class="modal" role="dialog">
     <h2>${esc(rec.name)}</h2>${list}
@@ -335,7 +344,7 @@ function viewRecipes() {
   const lines = (r.ingredients || []).map(i => `${i.name}; ${i.qty}; ${i.unit}`).join("\n");
   return `<div class="two">
     <div><h2>Recettes (${state.recipes.length})</h2>
-      ${state.recipes.map(x => `<div class="card"><div class="row"><b>${esc(x.name)}</b><span class="sub ing">${ingLine(x)}</span>
+      ${state.recipes.map(x => `<div class="card"><div class="row">${recLink(x)}<span class="sub ing">${ingLine(x)}</span>
         <button data-act="edit-recipe" data-id="${x.id}">Modifier</button></div></div>`).join("") || '<div class="sub">Aucune recette pour le moment.</div>'}
     </div>
     <form data-form="recipe" class="card">
@@ -353,7 +362,7 @@ function viewStock() {
   const s = state.stock.find(x => x.id === state.editStock) || { name: "", qty: "", unit: "" };
   return `<div class="two">
     <div><h2>Stock (${state.stock.length})</h2>
-      ${state.stock.map(x => `<div class="card row"><b>${esc(x.name)}</b>
+      ${state.stock.map(x => `<div class="card row"><b>${esc(x.name)}</b><span class="sub ing">Utilisé dans : ${esc(usedIn(x)) || "aucune recette"}</span>
         <input class="qty" type="number" step="any" min="0" value="${Number(x.qty) || 0}" data-stock="${x.id}"> <span class="sub">${esc(x.unit)}</span>
         <button data-act="del-stock" data-id="${x.id}">Retirer</button></div>`).join("") || '<div class="sub">Stock vide.</div>'}
     </div>
@@ -464,7 +473,14 @@ function onSubmit(e) {
       return { name, qty: parseFloat(qty.replace(",", ".")) || 0, unit };
     }).filter(i => i.name);
     const rec = { id: state.editRecipe || uid(), name: String(fd.get("name")).trim(), ingredients };
-    run(async () => { await writeRecipe(rec); state.editRecipe = rec.id; await refresh(); }, "Recette enregistrée");
+    run(async () => {
+      for (const ing of rec.ingredients) {
+        let item = stockOf(ing);
+        if (!item) { item = { id: uid(), name: ing.name, qty: 0, unit: ing.unit }; await writeStock(item); }
+        ing.sid = item.id;
+      }
+      await writeRecipe(rec); state.editRecipe = rec.id; await refresh();
+    }, "Recette enregistrée");
   }
   if (f.dataset.form === "fille-range") {
     const from = fd.get("from"), to = fd.get("to"), fm = fd.get("fm") || "", fs = fd.get("fs") || "";

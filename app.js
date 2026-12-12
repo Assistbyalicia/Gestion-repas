@@ -436,35 +436,24 @@ function viewWeek() {
 function viewFillesCal() {
   const m = state.filleMonth, y = m.getFullYear(), mo = m.getMonth();
   const first = monday(m), last = new Date(y, mo + 1, 0);
+  const cls = v => v === "12" ? "f12" : v === "1" ? "f1" : v === "2" ? "f2" : "none";
   let cells = ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"].map(x => `<div class="cal-h">${x}</div>`).join("");
   for (let d = new Date(first); d <= last || d.getDay() !== 1; d = addDays(d, 1)) {
-    const k = iso(d), f = (state.days[k] || {}).fille || "", out = d.getMonth() !== mo;
-    const dv = state.days[k] || {};
-    const fOpts = v => `<option value=""${!dv.fille_midi && v === "" ? " selected" : ""}>—</option>`;
-    const sel = (slot, cur) => `<select data-day="${k}" data-fslot="${slot}" class="fsel">
-      <option value=""${!cur ? " selected" : ""}>aucune</option>
-      <option value="1"${cur === "1" ? " selected" : ""}>${esc(filleName("1"))}</option>
-      <option value="2"${cur === "2" ? " selected" : ""}>${esc(filleName("2"))}</option>
-      <option value="12"${cur === "12" ? " selected" : ""}>les deux</option></select>`;
-    cells += `<div class="cal-d${out ? " out" : ""}"><b>${d.getDate()}</b>
-      ${presBoxes(k)}</div>`;
+    const k = iso(d), dv = state.days[k] || {}, out = d.getMonth() !== mo;
+    cells += `<div class="cal-d${out ? " out" : ""}"><b>${d.getDate()}</b><i class="band ${cls(dv.fille_midi)}" title="Midi"></i><i class="band ${cls(dv.fille_soir)}" title="Soir"></i></div>`;
   }
-  const opt = v => `<option value="${v}">${v ? esc(filleName(v)) : "Aucune"}</option>`;
-  return `<div class="bar"><button data-act="fprev">←</button><b>${MONTHS[mo]} ${y}</b><button data-act="fnext">→</button>
-      </div>
-    <p class="sub">Pour chaque jour, midi et soir : aucune, ou une fille, ou les deux.</p>
+  const legend = `<div class="legend-l"><span class="tile none mini">Personne</span><span class="tile f1 mini">${esc(filleName("1"))}</span><span class="tile f2 mini">${esc(filleName("2"))}</span><span class="tile f12 mini">Les deux</span></div>`;
+  return `<div class="bar"><button data-act="fprev">←</button><b>${MONTHS[mo]} ${y}</b><button data-act="fnext">→</button></div>
+    ${legend}
+    <p class="sub">Haut de la case : midi. Bas de la case : soir. Pour modifier un jour, utilise Semaine ou une période ci-dessous.</p>
     <div class="cal">${cells}</div>
-    <div class="two" style="margin-top:14px">
-      <form data-form="fille-range" class="card"><h2>Remplir une période</h2>
-        <div class="row"><input type="date" name="from" required><input type="date" name="to" required></div>
-        <label>Midi</label><select name="fm"><option value="">aucune</option><option value="1">${esc(filleName("1"))}</option><option value="2">${esc(filleName("2"))}</option><option value="12">les deux</option></select>
-        <label>Soir</label><select name="fs"><option value="">aucune</option><option value="1">${esc(filleName("1"))}</option><option value="2">${esc(filleName("2"))}</option><option value="12">les deux</option></select>
-        <div class="bar"><button class="primary" type="submit">Appliquer</button></div></form>
-      <form data-form="fille-names" class="card"><h2>Prénoms</h2>
-        <input name="fille1" value="${esc(state.settings.fille1)}" placeholder="Fille 1">
-        <input name="fille2" value="${esc(state.settings.fille2)}" placeholder="Fille 2">
-        <div class="bar"><button class="primary" type="submit">Enregistrer</button></div></form>
-    </div>`;
+    <div class="card" style="margin-top:14px"><h2>Remplir une période</h2>
+      <form data-form="fille-range" class="bar">
+        <input type="date" name="from" required><input type="date" name="to" required>
+        <label style="display:inline-flex;gap:4px;align-items:center">Midi <select name="fm"><option value="">aucune</option><option value="1">${esc(filleName("1"))}</option><option value="2">${esc(filleName("2"))}</option><option value="12">les deux</option></select></label>
+        <label style="display:inline-flex;gap:4px;align-items:center">Soir <select name="fs"><option value="">aucune</option><option value="1">${esc(filleName("1"))}</option><option value="2">${esc(filleName("2"))}</option><option value="12">les deux</option></select></label>
+        <button class="primary" type="submit">Appliquer</button>
+      </form></div>`;
 }
 
 function viewFilles() { return viewFillesCal(); }

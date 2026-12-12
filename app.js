@@ -345,6 +345,9 @@ function slotHint(p) {
   const v = (state.days[p.day] || {})["fille_" + p.slot] || "";
   return v === "12" ? "2 filles" : v ? "1 fille : " + filleName(v) : "Personne";
 }
+function slotBoxes(p) {
+  return `<label class="sbox"><input type="checkbox" data-sbox="${p.id}" data-val="midi"${p.slot === "midi" ? " checked" : ""}> Midi</label><label class="sbox"><input type="checkbox" data-sbox="${p.id}" data-val="soir"${p.slot === "soir" ? " checked" : ""}> Soir</label>`;
+}
 function slotSelect(p) {
   return `<select class="pslot" data-pslot="${p.id}"><option value="">midi ou soir ?</option><option value="midi"${p.slot === "midi" ? " selected" : ""}>Midi</option><option value="soir"${p.slot === "soir" ? " selected" : ""}>Soir</option></select>`;
 }
@@ -363,22 +366,21 @@ function viewWeek() {
   const legend = `<div class="legend-l"><span class="tile none mini">Personne</span><span class="tile f1 mini">${esc(filleName("1"))}</span><span class="tile f2 mini">${esc(filleName("2"))}</span><span class="tile f12 mini">Les deux</span></div>`;
   const sIso = iso(start), eIso = iso(end);
   const weekRows = state.planned.filter(p => p.day && p.day >= sIso && p.day <= eIso).sort((a, b) => a.day < b.day ? -1 : 1);
-  // Une carte par jour : midi puis soir, avec les repas de chaque créneau.
+  // Une carte par jour (7 jours) : zones midi, soir et « à choisir », où l'on glisse les repas.
   const presenceSlot = (k, slot) => { const v = (state.days[k] || {})["fille_" + slot] || ""; return v === "12" ? "2 filles" : v ? "1 fille : " + filleName(v) : "Personne"; };
   const mealLine = p => {
     const rec = state.recipes.find(r => r.id === p.recipe_id);
-    return `<div class="meal-line"><span>${recLink(rec)}</span><span class="sub">${peopleOf(p)} pers.</span><button data-act="unplace" data-id="${p.id}">Annuler</button><div class="sub ing">${ingLine(rec)}</div></div>`;
+    return `<div class="meal-line" draggable="true" data-drag="${p.id}"><span>${recLink(rec)}</span><span class="sub">${peopleOf(p)} pers.</span><button data-act="unplace" data-id="${p.id}">Annuler</button><div class="sub ing">${ingLine(rec)}</div></div>`;
   };
   const dayBlocks = [...Array(7)].map((_, i) => iso(addDays(state.weekStart, i))).map(k => {
     const rows = weekRows.filter(p => p.day === k);
-    if (!rows.length) return "";
     const d = new Date(k + "T00:00");
-    const blocks = [["midi", "Midi"], ["soir", "Soir"], ["", "Créneau à choisir"]].map(([slot, label]) => {
+    const zone = (slot, label) => {
       const r = rows.filter(p => (p.slot || "") === slot);
-      if (!r.length) return "";
-      return `<div class="slot-head">${label}${slot ? " · " + esc(presenceSlot(k, slot)) : ""}</div>${r.map(mealLine).join("")}`;
-    }).join("");
-    return `<div class="day-card"><div class="dh"><b>${DAYS[d.getDay()]} ${d.getDate()}</b></div>${blocks}</div>`;
+      return `<div class="drop" data-dropday="${k}" data-dropslot="${slot}"><div class="slot-head">${label}${slot ? " · " + esc(presenceSlot(k, slot)) : ""}</div>${r.map(mealLine).join("") || '<div class="sub empty">Glisser un repas ici</div>'}</div>`;
+    };
+    const free = rows.some(p => !p.slot) ? zone("", "Créneau à choisir") : "";
+    return `<div class="day-card"><div class="dh"><b>${DAYS[d.getDay()]} ${d.getDate()}</b></div>${zone("midi", "Midi")}${zone("soir", "Soir")}${free}</div>`;
   }).join("");
   const unplaced = state.planned.filter(p => !p.day);
   const row = p => {
@@ -389,10 +391,10 @@ function viewWeek() {
     ${legend}
     <div class="tiles">${tiles}</div>
     <div class="card" style="margin-top:12px"><h2>Repas prévus cette semaine (${weekRows.length})</h2>
-      <div class="day-grid">${dayBlocks || '<div class="sub">Aucun repas prévu sur cette semaine.</div>'}</div></div>
+      <div class="day-grid">${dayBlocks}</div></div>
     <div class="card"><h2>Choisir des repas (${unplaced.length} sans jour)</h2>
-      <div class="meal-cards">${unplaced.map(p => { const rec = state.recipes.find(r => r.id === p.recipe_id); return `<div class="row planned-item">${recLink(rec)}
-        ${daySelect(`data-pday="${p.id}"`, "")}${slotSelect(p)}${peopleSelect(p)}<button data-act="del-planned" data-id="${p.id}">Retirer</button><div class="sub ing">${ingLine(rec)}</div></div>`; }).join("") || '<div class="sub">Rien à placer.</div>'}</div>
+      <div class="drop" data-dropday="" data-dropslot=""><div class="meal-cards">${unplaced.map(p => { const rec = state.recipes.find(r => r.id === p.recipe_id); return `<div class="row planned-item" draggable="true" data-drag="${p.id}">${recLink(rec)}
+        ${daySelect(`data-pday="${p.id}"`, "")}${slotBoxes(p)}${peopleSelect(p)}<button data-act="del-planned" data-id="${p.id}">Retirer</button><div class="sub ing">${ingLine(rec)}</div></div>`; }).join("") || '<div class="sub">Rien à placer.</div>'}</div></div>
       <form data-form="planned" class="row" style="margin-top:8px">${recipeField()}
         <button class="primary" type="submit">Ajouter sans jour</button></form></div>`;
 }
@@ -571,6 +573,7 @@ function onChange(e) {
   if (t.dataset.sunit) return run(async () => { const item = state.stock.find(x => x.id === t.dataset.sunit); if (item) { item.unit = t.value; await writeStock(item); } render(); }, "Unité mise à jour");
   if (t.dataset.sname) return run(() => renameStock(t.dataset.sname, t.value).then(render), "Nom mis à jour");
   if (t.dataset.ppl !== undefined) return run(() => setPeople(t.dataset.ppl, t.value).then(render), "Personnes enregistré");
+  if (t.dataset.sbox) return run(() => setSlot(t.dataset.sbox, t.checked ? t.dataset.val : "").then(render), "Créneau enregistré");
   if (t.dataset.pslot) return run(() => setSlot(t.dataset.pslot, t.value).then(render), "Créneau enregistré");
   if (t.dataset.pday) return run(() => movePlanned(t.dataset.pday, t.value).then(render), "Repas déplacé");
   if (t.dataset.girl) {
@@ -716,6 +719,34 @@ async function boot() {
 // ---------- Démarrage ----------
 document.addEventListener("change", onChange);
 // Cases cochées de la liste de courses : gardées dans ce navigateur (utile au magasin, sur téléphone).
+// Glisser-déposer des repas : d'une carte vers un jour/créneau, ou vers « Choisir des repas » pour la retirer.
+document.addEventListener("dragstart", e => {
+  const el = e.target.closest && e.target.closest("[data-drag]");
+  if (!el) return;
+  e.dataTransfer.setData("text/plain", el.dataset.drag);
+  e.dataTransfer.effectAllowed = "move";
+});
+document.addEventListener("dragover", e => {
+  const z = e.target.closest && e.target.closest(".drop");
+  if (!z) return;
+  e.preventDefault();
+  z.classList.add("over");
+});
+document.addEventListener("dragleave", e => {
+  const z = e.target.closest && e.target.closest(".drop");
+  if (z && !z.contains(e.relatedTarget)) z.classList.remove("over");
+});
+document.addEventListener("drop", e => {
+  const z = e.target.closest && e.target.closest(".drop");
+  if (!z) return;
+  e.preventDefault();
+  z.classList.remove("over");
+  const id = e.dataTransfer.getData("text/plain");
+  if (!id) return;
+  const day = z.dataset.dropday || null, slot = z.dataset.dropslot || "";
+  run(async () => { await movePlanned(id, day); await setSlot(id, slot); render(); }, "Repas déplacé");
+});
+
 // Acheté : la quantité entre dans le stock, donc sort de la liste de courses.
 document.addEventListener("change", e => {
   if (!e.target.dataset.check) return;

@@ -626,7 +626,7 @@ function stockListHtml() {
     return `<tr>
       <td class="sc-name">${dot}<input class="sname inline-edit" value="${esc(x.name)}" data-sname="${x.id}">${bar}</td>
       <td class="sc-qty"><input class="qty" type="number" step="any" min="0" value="${qty}" data-stock="${x.id}"><select class="unit-sm" data-sunit="${x.id}"><option value="">—</option>${[...new Set([...units, x.unit].filter(Boolean))].map(u => `<option value="${esc(u)}"${u === x.unit ? " selected" : ""}>${esc(u)}</option>`).join("")}</select></td>
-      <td class="sc-min"><input class="min-qty" type="number" step="any" min="0" value="${x.min_qty ?? ""}" placeholder="—" data-minqty="${x.id}"></td>
+      <td class="sc-min"><input class="min-qty" type="number" step="any" value="${x.min_qty ?? ""}" placeholder="—" data-minqty="${x.id}"><span class="min-unit">${esc(x.unit || "")}</span></td>
       <td class="sc-cat"><select class="cat-sel" data-scat="${x.id}"><option value="">Sans catégorie</option>${knownCats.map(c => `<option value="${esc(c)}"${x.category === c ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></td>
       <td><button class="icon-btn" data-act="del-stock" data-id="${x.id}" title="Retirer">🗑</button></td>
     </tr>`;

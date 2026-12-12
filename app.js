@@ -112,10 +112,27 @@ async function removeRecipe(id) {
   if (error) throw error;
 }
 
+// Stock : un repas placé sur un jour est consommé ; il est rendu s'il revient à « à choisir ».
+// dir = -1 consomme, +1 rend. Seuls les ingrédients avec quantité et une ligne de stock correspondante sont touchés.
+async function adjustStock(recipeId, dir) {
+  const rec = state.recipes.find(r => r.id === recipeId);
+  if (!rec) return;
+  for (const ing of rec.ingredients || []) {
+    const q = Number(ing.qty) || 0;
+    const item = q && state.stock.find(x => norm(x.name) === norm(ing.name) && (!norm(x.unit) || norm(x.unit) === norm(ing.unit)));
+    if (!item) continue;
+    item.qty = Math.max(0, Number(item.qty || 0) + dir * q);
+    await writeStock(item);
+  }
+}
+
 async function movePlanned(id, day) {
   const p = state.planned.find(x => x.id === id);
   if (!p) return;
-  p.day = day || null;
+  const nw = day || null;
+  if (!p.day && nw) await adjustStock(p.recipe_id, -1);
+  if (p.day && !nw) await adjustStock(p.recipe_id, +1);
+  p.day = nw;
   if (!SHARED) return persistLocal();
   const { error } = await sb.from("planned_meals").update({ day: p.day }).eq("id", id);
   if (error) throw error;
@@ -427,7 +444,7 @@ function onClick(e) {
     run(async () => { await removeRecipe(b.dataset.id); state.editRecipe = null; await refresh(); }, "Recette supprimée");
   }
   if (a === "del-stock") run(async () => { await removeStock(b.dataset.id); await refresh(); }, "Retiré du stock");
-  if (a === "del-planned") run(async () => { await removePlanned(b.dataset.id); await refresh(); }, "Retiré des prévus");
+  if (a === "del-planned") run(async () => { const p = state.planned.find(x => x.id === b.dataset.id); if (p && p.day) await adjustStock(p.recipe_id, +1); await removePlanned(b.dataset.id); await refresh(); }, "Retiré des prévus");
   if (a === "open-recipe") { state.openRecipe = b.dataset.id; return render(); }
   if (a === "close-recipe") { state.openRecipe = null; return render(); }
   if (a === "edit-from-modal") { state.tab = "recettes"; state.editRecipe = b.dataset.id; state.openRecipe = null; return render(); }

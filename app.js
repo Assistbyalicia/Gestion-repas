@@ -382,6 +382,7 @@ function recipeModal() {
     <h2>${esc(rec.name)}</h2>
     <div class="modal-meta">${starsHtml(rec.rating, rec.id, true)}${tagsHtml(rec.tags)}<span class="sub">${lastMadeLabel(rec.id)}</span></div>
     ${list}
+    ${rec.recipe_url ? `<a href="${esc(rec.recipe_url)}" target="_blank" rel="noopener" class="notion-link">🔗 Voir la recette</a>` : ""}
     <div class="bar"><button class="primary" data-act="edit-from-modal" data-id="${rec.id}">Modifier</button><button data-act="close-recipe">Fermer</button></div>
   </div></div>`;
 }

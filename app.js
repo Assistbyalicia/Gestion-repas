@@ -229,7 +229,11 @@ function viewWeek() {
     <div class="tiles">${tiles}</div>
     <div class="card" style="margin-top:12px"><h2>Repas prévus cette semaine (${weekRows.length})</h2>
       ${weekRows.map(row).join("") || '<div class="sub">Aucun repas prévu sur cette semaine.</div>'}</div>
-    ${unplaced ? `<p class="sub">${unplaced} repas à placer : onglet Planning.</p>` : ""}`;
+    <div class="card"><h2>Choisir des repas (${unplaced.length} sans jour)</h2>
+      ${unplaced.map(p => { const rec = state.recipes.find(r => r.id === p.recipe_id); return `<div class="row planned-item"><b>${esc(rec ? rec.name : "Recette supprimée")}</b>
+        <input type="date" class="pdate" data-pday="${p.id}" value="" title="Jour, à indiquer plus tard"><button data-act="del-planned" data-id="${p.id}">Retirer</button></div>`; }).join("") || '<div class="sub">Rien à placer.</div>'}
+      <form data-form="planned" class="row" style="margin-top:8px"><select name="recipe">${state.recipes.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join("")}</select>
+        <button class="primary" type="submit">Ajouter sans jour</button></form></div>`;
 }
 
 // Planning : repas prévus, avec leur jour et le report à la semaine prochaine.

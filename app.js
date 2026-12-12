@@ -346,7 +346,7 @@ function viewWeek() {
     const txt = w.length === 0 ? "Personne" : w.length === 2 ? "Les deux" : filleName(w[0]);
     const dv = state.days[k] || {};
     const sel = (slot, cur) => `<select class="fsel" data-day="${k}" data-fslot="${slot}" title="${slot === "fille_midi" ? "Midi" : "Soir"}"><option value="">—</option><option value="1"${cur === "1" ? " selected" : ""}>${esc(filleName("1"))}</option><option value="2"${cur === "2" ? " selected" : ""}>${esc(filleName("2"))}</option><option value="12"${cur === "12" ? " selected" : ""}>les deux</option></select>`;
-    return `<div class="tile ${cls}"><b>${DAYS[d.getDay()]} ${d.getDate()}</b>${presBoxes(k)}</div>`;
+    return `<div class="tile ${cls}"><b>${DAYS[d.getDay()]} ${d.getDate()}</b><small>${esc(txt)}</small>${sel("fille_midi", dv.fille_midi)}${sel("fille_soir", dv.fille_soir)}</div>`;
   }).join("");
   const legend = `<div class="legend-l"><span class="tile none mini">Personne</span><span class="tile f1 mini">${esc(filleName("1"))}</span><span class="tile f2 mini">${esc(filleName("2"))}</span><span class="tile f12 mini">Les deux</span></div>`;
   const sIso = iso(start), eIso = iso(end);
@@ -355,7 +355,7 @@ function viewWeek() {
   const presenceSlot = (k, slot) => { const v = (state.days[k] || {})["fille_" + slot] || ""; return v === "12" ? "2 filles" : v ? "1 fille : " + filleName(v) : "Personne"; };
   const mealLine = p => {
     const rec = state.recipes.find(r => r.id === p.recipe_id);
-    return `<div class="meal-line">${daySelect(`data-pday="${p.id}"`, p.day)}${slotSelect(p)}${peopleSelect(p)}${recLink(rec)}<button data-act="unplace" data-id="${p.id}">Annuler</button><div class="sub ing">${ingLine(rec)}</div></div>`;
+    return `<div class="meal-line"><span>${recLink(rec)}</span><span class="sub">${Number(p.people) || Number(state.settings.personnes) || 3} pers.</span><button data-act="unplace" data-id="${p.id}">Annuler</button><div class="sub ing">${ingLine(rec)}</div></div>`;
   };
   const dayBlocks = [...Array(7)].map((_, i) => iso(addDays(state.weekStart, i))).map(k => {
     const rows = weekRows.filter(p => p.day === k);

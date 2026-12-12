@@ -35,6 +35,7 @@ const state = {
   editStock: null,
   draftTagStr: null,
   showAdd: false,
+  showStockAdd: false,
   filleDay: null,
   tirage: null,
   openRecipe: null,
@@ -640,19 +641,25 @@ function stockListHtml() {
   }).join("");
 }
 
-function viewStock() {
+function stockAddModal() {
   const s = state.stock.find(x => x.id === state.editStock) || { name: "", qty: "", unit: "" };
-  return `<div class="two stock-layout">
-    <div><h2>Stock (${state.stock.length})</h2>
-      <input class="rq" data-sq placeholder="Rechercher un produit…" value="${esc(state.stockQuery || "")}">
-      <div id="slist">${stockListHtml()}</div>
-    </div>
-    <form data-form="stock" class="card">
-      <h2>Ajouter au stock</h2>
+  return `<div class="modal-bg" data-act="close-stock-modal"><div class="modal" role="dialog" onclick="event.stopPropagation()">
+    <h2>Ajouter au stock</h2>
+    <form data-form="stock">
       <input name="name" placeholder="Produit" value="${esc(s.name)}" required>
       <div class="row"><input name="qty" type="number" step="any" min="0" placeholder="Quantité" value="${s.qty}"><select name="unit"><option value="">—</option>${[...new Set([...unitList(), s.unit].filter(Boolean))].map(u => `<option value="${esc(u)}"${u === s.unit ? " selected" : ""}>${esc(u)}</option>`).join("")}</select></div>
-      <div class="bar"><button class="primary" type="submit">Enregistrer</button></div>
-    </form></div>`;
+      <div class="bar"><button class="primary" type="submit">Enregistrer</button><button type="button" data-act="close-stock-modal">Annuler</button></div>
+    </form>
+  </div></div>`;
+}
+
+function viewStock() {
+  return `<div>
+    <div class="bar" style="margin-bottom:10px"><h2 style="margin:0">Stock (${state.stock.length})</h2><button class="primary" data-act="open-stock-modal">+ Ajouter</button></div>
+    <input class="rq" data-sq placeholder="Rechercher un produit…" value="${esc(state.stockQuery || "")}">
+    <div id="slist">${stockListHtml()}</div>
+    ${state.showStockAdd ? stockAddModal() : ""}
+  </div>`;
 }
 
 function viewCourses() {
@@ -783,6 +790,8 @@ function onClick(e) {
   }
   if (a === "close-day") { state.filleDay = null; return render(); }
   if (a === "toggle-add") { state.showAdd = !state.showAdd; return render(); }
+  if (a === "open-stock-modal") { state.showStockAdd = true; return render(); }
+  if (a === "close-stock-modal") { state.showStockAdd = false; return render(); }
   if (a === "prev") { state.weekStart = addDays(state.weekStart, -7); render(); }
   if (a === "next") { state.weekStart = addDays(state.weekStart, 7); render(); }
   if (a === "today") { state.weekStart = (() => { const x = new Date(); x.setHours(0, 0, 0, 0); return x; })(); render(); }
@@ -874,7 +883,7 @@ function onSubmit(e) {
     const item = { id: state.editStock || uid(), name: String(fd.get("name")).trim(), qty: Number(fd.get("qty")) || 0, unit: String(fd.get("unit") || "").trim() };
     const existing = state.stock.find(s => norm(s.name) === norm(item.name) && norm(s.unit) === norm(item.unit));
     if (existing) { item.id = existing.id; item.qty = Number(existing.qty || 0) + item.qty; } // additionne si déjà présent
-    run(async () => { await writeStock(item); state.editStock = null; await refresh(); }, "Ajouté au stock");
+    run(async () => { await writeStock(item); state.editStock = null; state.showStockAdd = false; await refresh(); }, "Ajouté au stock");
     f.reset();
   }
 }

@@ -353,6 +353,14 @@ function viewFillesCal() {
 
 function viewFilles() { return viewFillesCal(); }
 
+// Liste des recettes filtrée par la recherche (nom ou ingrédient).
+function recipeListHtml() {
+  const q = norm(state.recipeQuery || "");
+  const list = state.recipes.filter(x => !q || norm(x.name).includes(q) || (x.ingredients || []).some(i => norm(i.name).includes(q)));
+  return list.map(x => `<div class="card"><div class="row">${recLink(x)}<span class="sub ing">${ingLine(x)}</span>
+        <button data-act="edit-recipe" data-id="${x.id}">Modifier</button></div></div>`).join("") || '<div class="sub">Aucune recette trouvée.</div>';
+}
+
 function viewRecipes() {
   if (state.draftFor !== state.editRecipe) {
     const cur = state.recipes.find(x => x.id === state.editRecipe);
@@ -370,8 +378,8 @@ function viewRecipes() {
       <button type="button" data-act="ing-del" data-i="${idx}">✕</button></div>`).join("");
   return `<div class="two">
     <div><h2>Recettes (${state.recipes.length})</h2>
-      ${state.recipes.map(x => `<div class="card"><div class="row">${recLink(x)}<span class="sub ing">${ingLine(x)}</span>
-        <button data-act="edit-recipe" data-id="${x.id}">Modifier</button></div></div>`).join("") || '<div class="sub">Aucune recette pour le moment.</div>'}
+      <input class="rq" data-rq placeholder="Rechercher une recette ou un ingrédient…" value="${esc(state.recipeQuery || "")}">
+      <div id="rlist">${recipeListHtml()}</div>
     </div>
     <form data-form="recipe" class="card">
       <h2>${state.editRecipe ? "Modifier la recette" : "Nouvelle recette"}</h2>
@@ -431,6 +439,14 @@ function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.ad
 async function run(fn, ok) {
   try { await fn(); if (ok) toast(ok); } catch (e) { toast("Erreur : " + (e.message || e)); }
 }
+
+// Recherche de recettes : la liste se filtre pendant la saisie, sans perdre le champ.
+document.addEventListener("input", e => {
+  if (e.target.dataset.rq === undefined) return;
+  state.recipeQuery = e.target.value;
+  const l = document.getElementById("rlist");
+  if (l) l.innerHTML = recipeListHtml();
+});
 
 function onChange(e) {
   const t = e.target;

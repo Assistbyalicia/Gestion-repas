@@ -88,3 +88,7 @@ tr.done td{color:var(--muted);text-decoration:line-through}
 .planned-item select{width:auto}
 .pdate{width:auto}
 .ing{width:100%;margin-top:2px}
+.link{border:none;background:none;padding:0;font:inherit;font-weight:600;color:var(--accent);cursor:pointer;text-align:left}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:50}
+.modal{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;max-width:420px;width:90%}
+.ing-list{margin:6px 0 0;padding-left:18px}

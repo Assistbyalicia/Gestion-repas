@@ -33,6 +33,7 @@ const state = {
   courseTo: iso(addDays(new Date(), 13)),
   editRecipe: null,
   editStock: null,
+  openRecipe: null,   // id de la fiche recette ouverte
 };
 
 // ---------- Stockage ----------
@@ -194,7 +195,7 @@ function shoppingList(from, to) {
 function render() {
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === state.tab));
   const views = { semaine: viewWeek, filles: viewFilles, recettes: viewRecipes, stock: viewStock, courses: viewCourses };
-  $("#view").innerHTML = views[state.tab]();
+  $("#view").innerHTML = views[state.tab]() + (state.openRecipe ? recipeModal() : "");
 }
 
 // Présence d'un jour : union des créneaux midi et soir.
@@ -225,6 +226,24 @@ function ingLine(rec) {
   return rec.ingredients.map(i => esc(i.name) + (Number(i.qty) ? " " + fmt(i.qty) + (i.unit ? " " + esc(i.unit) : "") : "")).join(" · ");
 }
 
+// Nom de recette cliquable : ouvre la fiche.
+function recLink(rec) {
+  return rec ? `<button class="link" data-act="open-recipe" data-id="${rec.id}">${esc(rec.name)}</button>` : "<b>Recette supprimée</b>";
+}
+
+// Fiche recette : ingrédients, avec accès à la modification.
+function recipeModal() {
+  const rec = state.recipes.find(r => r.id === state.openRecipe);
+  if (!rec) return "";
+  const list = (rec.ingredients || []).length
+    ? `<ul class="ing-list">${rec.ingredients.map(i => `<li>${esc(i.name)}${Number(i.qty) ? " — " + fmt(i.qty) + (i.unit ? " " + esc(i.unit) : "") : ""}</li>`).join("")}</ul>`
+    : `<p class="sub">Pas encore d'ingrédients.</p>`;
+  return `<div class="modal-bg"><div class="modal" role="dialog">
+    <h2>${esc(rec.name)}</h2>${list}
+    <div class="bar"><button class="primary" data-act="edit-from-modal" data-id="${rec.id}">Modifier</button><button data-act="close-recipe">Fermer</button></div>
+  </div></div>`;
+}
+
 function viewWeek() {
   const start = state.weekStart, end = addDays(start, 6);
   const days = [...Array(7)].map((_, i) => addDays(start, i));
@@ -240,7 +259,7 @@ function viewWeek() {
   const unplaced = state.planned.filter(p => !p.day);
   const row = p => {
     const rec = state.recipes.find(r => r.id === p.recipe_id), d = new Date(p.day + "T00:00");
-    return `<div class="row planned-item">${daySelect(`data-pday="${p.id}"`, p.day)}<b>${esc(rec ? rec.name : "Recette supprimée")}</b><span class="sub">${esc(presenceHint(p.day))}</span><button data-act="unplace" data-id="${p.id}">Annuler</button><div class="sub ing">${ingLine(rec)}</div></div>`;
+    return `<div class="row planned-item">${daySelect(`data-pday="${p.id}"`, p.day)}${recLink(rec)}<span class="sub">${esc(presenceHint(p.day))}</span><button data-act="unplace" data-id="${p.id}">Annuler</button><div class="sub ing">${ingLine(rec)}</div></div>`;
   };
   return `<div class="bar"><button data-act="prev">←</button><b>Du ${fr(start)} au ${fr(end)}</b><button data-act="next">→</button><button data-act="today">Aujourd’hui</button></div>
     ${legend}
@@ -248,7 +267,7 @@ function viewWeek() {
     <div class="card" style="margin-top:12px"><h2>Repas prévus cette semaine (${weekRows.length})</h2>
       ${weekRows.map(row).join("") || '<div class="sub">Aucun repas prévu sur cette semaine.</div>'}</div>
     <div class="card"><h2>Choisir des repas (${unplaced.length} sans jour)</h2>
-      ${unplaced.map(p => { const rec = state.recipes.find(r => r.id === p.recipe_id); return `<div class="row planned-item"><b>${esc(rec ? rec.name : "Recette supprimée")}</b>
+      ${unplaced.map(p => { const rec = state.recipes.find(r => r.id === p.recipe_id); return `<div class="row planned-item">${recLink(rec)}
         ${daySelect(`data-pday="${p.id}"`, "")}<button data-act="del-planned" data-id="${p.id}">Retirer</button><div class="sub ing">${ingLine(rec)}</div></div>`; }).join("") || '<div class="sub">Rien à placer.</div>'}
       <form data-form="planned" class="row" style="margin-top:8px">${recipeField()}
         <button class="primary" type="submit">Ajouter sans jour</button></form></div>`;
@@ -409,6 +428,9 @@ function onClick(e) {
   }
   if (a === "del-stock") run(async () => { await removeStock(b.dataset.id); await refresh(); }, "Retiré du stock");
   if (a === "del-planned") run(async () => { await removePlanned(b.dataset.id); await refresh(); }, "Retiré des prévus");
+  if (a === "open-recipe") { state.openRecipe = b.dataset.id; return render(); }
+  if (a === "close-recipe") { state.openRecipe = null; return render(); }
+  if (a === "edit-from-modal") { state.tab = "recettes"; state.editRecipe = b.dataset.id; state.openRecipe = null; return render(); }
   if (a === "unplace") run(() => movePlanned(b.dataset.id, "").then(render), "Repas remis à choisir");
   if (a === "next-week") {
     const p = state.planned.find(x => x.id === b.dataset.id);

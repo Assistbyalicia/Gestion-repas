@@ -648,8 +648,9 @@ function stockAddModal() {
     <form data-form="stock">
       <input name="name" placeholder="Produit" value="${esc(s.name)}" required>
       <div class="row"><input name="qty" type="number" step="any" min="0" placeholder="Quantité" value="${s.qty}"><select name="unit"><option value="">—</option>${[...new Set([...unitList(), s.unit].filter(Boolean))].map(u => `<option value="${esc(u)}"${u === s.unit ? " selected" : ""}>${esc(u)}</option>`).join("")}</select></div>
-      <div class="bar"><button class="primary" type="submit">Enregistrer</button><button type="button" data-act="close-stock-modal">Annuler</button></div>
+      <div class="bar"><button class="primary" type="submit">Enregistrer</button></div>
     </form>
+    <div class="bar" style="margin-top:4px"><button data-act="close-stock-modal">Annuler</button></div>
   </div></div>`;
 }
 

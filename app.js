@@ -70,7 +70,7 @@ async function writeDay(k) {
   if (!SHARED) return persistLocal();
   const x = state.days[k] || {};
   const { error } = await sb.from("days").upsert({
-    date: k, fille: x.fille || "", presence: x.presence || "", midi_recipe: x.midi_recipe || null, midi_text: x.midi_text || "",
+    date: k, fille: x.fille || "", fille_midi: x.fille_midi || "", fille_soir: x.fille_soir || "", presence: x.presence || "", midi_recipe: x.midi_recipe || null, midi_text: x.midi_text || "",
     soir_recipe: x.soir_recipe || null, soir_text: x.soir_text || "",
   });
   if (error) throw error;
@@ -337,7 +337,9 @@ function viewWeek() {
     const k = iso(d), w = girlsOf(k);
     const cls = w.length === 2 ? "f12" : w.length === 1 ? "f" + w[0] : "none";
     const txt = w.length === 0 ? "Personne" : w.length === 2 ? "Les deux" : filleName(w[0]);
-    return `<div class="tile ${cls}"><b>${DAYS[d.getDay()]} ${d.getDate()}</b><span>${esc(txt)}</span></div>`;
+    const dv = state.days[k] || {};
+    const sel = (slot, cur) => `<select class="fsel" data-day="${k}" data-fslot="${slot}" title="${slot === "fille_midi" ? "Midi" : "Soir"}"><option value="">—</option><option value="1"${cur === "1" ? " selected" : ""}>${esc(filleName("1"))}</option><option value="2"${cur === "2" ? " selected" : ""}>${esc(filleName("2"))}</option><option value="12"${cur === "12" ? " selected" : ""}>les deux</option></select>`;
+    return `<div class="tile ${cls}"><b>${DAYS[d.getDay()]} ${d.getDate()}</b><small>${esc(txt)}</small>${sel("fille_midi", dv.fille_midi)}${sel("fille_soir", dv.fille_soir)}</div>`;
   }).join("");
   const legend = `<div class="legend-l"><span class="tile none mini">Personne</span><span class="tile f1 mini">${esc(filleName("1"))}</span><span class="tile f2 mini">${esc(filleName("2"))}</span><span class="tile f12 mini">Les deux</span></div>`;
   const sIso = iso(start), eIso = iso(end);

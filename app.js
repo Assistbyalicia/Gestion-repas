@@ -361,6 +361,9 @@ function recipeListHtml() {
         <button data-act="edit-recipe" data-id="${x.id}">Modifier</button></div></div>`).join("") || '<div class="sub">Aucune recette trouvée.</div>';
 }
 
+const DEFAULT_UNITS = "g,kg,ml,cl,l,pièce,paquet,pot,boîte,tranche,sachet,c. à soupe,c. à café,gousse,botte";
+function unitList() { return (state.settings.units ?? DEFAULT_UNITS).split(",").map(x => x.trim()).filter(Boolean); }
+
 function viewRecipes() {
   if (state.draftFor !== state.editRecipe) {
     const cur = state.recipes.find(x => x.id === state.editRecipe);
@@ -374,7 +377,7 @@ function viewRecipes() {
   const rows = state.draftIngs.map((i, idx) => `<div class="row ingrow">
       <input name="ing_name" list="stocklist" value="${esc(i.name)}" placeholder="Ingrédient (tape pour filtrer)" autocomplete="off">
       <input name="ing_qty" type="number" step="any" min="0" class="qty" value="${esc(i.qty)}" placeholder="Qté">
-      <input name="ing_unit" class="unit" value="${esc(i.unit)}" placeholder="Unité">
+      <select name="ing_unit" class="unit"><option value="">—</option>${[...new Set([...unitList(), i.unit].filter(Boolean))].map(u => `<option value="${esc(u)}"${u === i.unit ? " selected" : ""}>${esc(u)}</option>`).join("")}</select>
       <button type="button" data-act="ing-del" data-i="${idx}">✕</button></div>`).join("");
   return `<div class="two">
     <div><h2>Recettes (${state.recipes.length})</h2>
@@ -391,7 +394,9 @@ function viewRecipes() {
       <div class="bar"><button class="primary" type="submit">Enregistrer</button>
         <button type="button" data-act="new-recipe">Nouvelle</button>
         ${state.editRecipe ? '<button type="button" data-act="del-recipe" data-id="' + state.editRecipe + '">Supprimer</button>' : ""}</div>
-    </form></div>`;
+    </form>
+    <div class="card" style="grid-column:1/-1"><label>Mes unités, séparées par des virgules (menu des ingrédients)</label>
+      <input data-units value="${esc(state.settings.units ?? DEFAULT_UNITS)}"></div></div>`;
 }
 
 // Garde ce qui est tapé dans le formulaire avant de le redessiner.
@@ -450,6 +455,10 @@ document.addEventListener("input", e => {
 
 function onChange(e) {
   const t = e.target;
+  if (t.dataset.units !== undefined) {
+    readDraft();
+    return run(() => writeSetting("units", t.value.split(",").map(x => x.trim()).filter(Boolean).join(",")).then(render), "Unités enregistrées");
+  }
   if (t.dataset.sname) return run(() => renameStock(t.dataset.sname, t.value).then(render), "Nom mis à jour");
   if (t.dataset.pday) return run(() => movePlanned(t.dataset.pday, t.value).then(render), "Repas déplacé");
   if (t.dataset.fslot) {

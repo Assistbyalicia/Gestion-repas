@@ -362,6 +362,13 @@ function recipeModal() {
   </div></div>`;
 }
 
+// Choix rapide d'un créneau : une touche pour aucune, Roxanne, Elena ou les deux.
+function pickRow(k, slot, label) {
+  const cur = (state.days[k] || {})["fille_" + slot] || "";
+  const btn = (v, t) => `<button class="pick${cur === v ? " on" : ""}" data-act="set-slot" data-k="${k}" data-slot="${slot}" data-v="${v}">${t}</button>`;
+  return `<div class="pick-line"><span class="pick-lbl">${label}</span>${btn("", "Aucune")}${btn("1", esc(filleName("1")))}${btn("2", esc(filleName("2")))}${btn("12", "Les deux")}</div>`;
+}
+
 // Cases à cocher : une ligne par fille, Midi et Soir.
 function presBoxes(k) {
   const dv = state.days[k] || {};
@@ -448,7 +455,7 @@ function viewFillesCal() {
     ${legend}
     <p class="sub">Haut de la case : midi. Bas de la case : soir. Pour modifier un jour, utilise Semaine ou une période ci-dessous.</p>
     <div class="cal">${cells}</div>
-    ${state.filleDay ? `<div class="card pick-panel"><b>${new Date(state.filleDay + "T00:00").getDate()} ${MONTHS[new Date(state.filleDay + "T00:00").getMonth()]}</b><div class="pick-boxes">${presBoxes(state.filleDay)}</div><button data-act="close-day">Fermer</button></div>` : ""}
+    ${state.filleDay ? `<div class="card pick-panel"><b>${new Date(state.filleDay + "T00:00").getDate()} ${MONTHS[new Date(state.filleDay + "T00:00").getMonth()]}</b><div class="pick-boxes">${pickRow(state.filleDay, "midi", "Midi")}${pickRow(state.filleDay, "soir", "Soir")}</div><button data-act="close-day">Fermer</button></div>` : ""}
     <div class="card" style="margin-top:14px"><h2>Remplir une période</h2>
       <form data-form="fille-range" class="bar">
         <input type="date" name="from" required><input type="date" name="to" required>
@@ -645,6 +652,12 @@ function onClick(e) {
   if (!b) return;
   const a = b.dataset.act;
   if (a === "pick-day") { state.filleDay = state.filleDay === b.dataset.k ? null : b.dataset.k; return render(); }
+  if (a === "set-slot") {
+    const k = b.dataset.k, key = "fille_" + b.dataset.slot;
+    state.days[k] = { ...(state.days[k] || {}), [key]: b.dataset.v };
+    run(() => writeDay(k).then(render), "Enregistré");
+    return;
+  }
   if (a === "close-day") { state.filleDay = null; return render(); }
   if (a === "toggle-add") { state.showAdd = !state.showAdd; return render(); }
   if (a === "prev") { state.weekStart = addDays(state.weekStart, -7); render(); }

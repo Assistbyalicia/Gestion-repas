@@ -476,7 +476,7 @@ function viewWeek() {
     const k = iso(d), dv = state.days[k] || {};
     const fMidi = dv.fille_midi || "", fSoir = dv.fille_soir || "";
     const mkSel = (slot, cur) => `<select class="fsel fsel-sm" data-day="${k}" data-fslot="${slot}" title="${slot === "fille_midi" ? "Midi" : "Soir"}"><option value="">—</option><option value="1"${cur==="1"?" selected":""}>${esc(filleName("1"))}</option><option value="2"${cur==="2"?" selected":""}>${esc(filleName("2"))}</option><option value="12"${cur==="12"?" selected":""}>Les deux</option></select>`;
-    return `<div class="day-chip${k === todayIso ? " today" : ""}"><b>${DAYS[d.getDay()].slice(0,3)} ${d.getDate()}</b><div class="fsel-row"><span class="fsel-lbl">🌞</span>${mkSel("fille_midi", fMidi)}<span class="fsel-lbl">🌙</span>${mkSel("fille_soir", fSoir)}</div></div>`;
+    return `<div class="day-chip${k === todayIso ? " today" : ""}"><b>${DAYS[d.getDay()].slice(0,3)} ${d.getDate()}</b><div class="fsel-pair"><span class="fsel-lbl">🌞</span>${mkSel("fille_midi", fMidi)}</div><div class="fsel-pair"><span class="fsel-lbl">🌙</span>${mkSel("fille_soir", fSoir)}</div></div>`;
   }).join("");
 
   const sIso = iso(start), eIso = iso(end);

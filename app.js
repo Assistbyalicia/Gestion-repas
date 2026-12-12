@@ -219,7 +219,7 @@ function viewWeek() {
   const legend = `<div class="legend-l"><span class="tile none mini">Personne</span><span class="tile f1 mini">${esc(filleName("1"))}</span><span class="tile f2 mini">${esc(filleName("2"))}</span><span class="tile f12 mini">Les deux</span></div>`;
   const sIso = iso(start), eIso = iso(end);
   const weekRows = state.planned.filter(p => p.day && p.day >= sIso && p.day <= eIso).sort((a, b) => a.day < b.day ? -1 : 1);
-  const unplaced = state.planned.filter(p => !p.day).length;
+  const unplaced = state.planned.filter(p => !p.day);
   const row = p => {
     const rec = state.recipes.find(r => r.id === p.recipe_id), d = new Date(p.day + "T00:00");
     return `<div class="row planned-item"><span class="meal-day">${DAYS[d.getDay()]} ${d.getDate()}</span><b>${esc(rec ? rec.name : "Recette supprimée")}</b><span class="sub">${esc(presenceHint(p.day))}</span></div>`;

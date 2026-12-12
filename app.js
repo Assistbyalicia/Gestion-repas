@@ -97,7 +97,7 @@ const filleLabel = f => f === "12" ? filleName("1") + " & " + filleName("2") : f
 
 async function writeRecipe(rec) {
   if (!SHARED) { state.recipes = state.recipes.filter(r => r.id !== rec.id).concat(rec); return persistLocal(); }
-  const { error } = await sb.from("recipes").upsert({ id: rec.id, name: rec.name, ingredients: rec.ingredients });
+  const { error } = await sb.from("recipes").upsert({ id: rec.id, name: rec.name, ingredients: rec.ingredients, photo: rec.photo || null });
   if (error) throw error;
 }
 
@@ -260,6 +260,22 @@ function usedIn(item) {
   return state.recipes.filter(r => (r.ingredients || []).some(i => i.sid === item.id || (!i.sid && norm(i.name) === norm(item.name)))).map(r => r.name).join(", ");
 }
 
+// Photo de recette : réduite en JPEG léger, stockée avec la recette.
+function shrinkImage(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 480 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); resolve(c.toDataURL("image/jpeg", 0.8));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Image illisible")); };
+    img.src = url;
+  });
+}
+
 // Ingrédients d'une recette, sur une ligne.
 function ingLine(rec) {
   if (!rec || !(rec.ingredients || []).length) return "Pas encore d'ingrédients";
@@ -279,6 +295,7 @@ function recipeModal() {
     ? `<ul class="ing-list">${rec.ingredients.map(i => { const st = stockOf(i); return `<li>${esc(i.name)}${Number(i.qty) ? " — " + fmt(i.qty) + (i.unit ? " " + esc(i.unit) : "") : ""} <span class="sub">· ${st ? "en stock : " + fmt(st.qty) + (st.unit ? " " + esc(st.unit) : "") : "pas suivi"}</span></li>`; }).join("")}</ul>`
     : `<p class="sub">Pas encore d'ingrédients.</p>`;
   return `<div class="modal-bg"><div class="modal" role="dialog">
+    ${rec.photo ? `<img class="photo" src="${rec.photo}" alt="">` : ""}
     <h2>${esc(rec.name)}</h2>${list}
     <div class="bar"><button class="primary" data-act="edit-from-modal" data-id="${rec.id}">Modifier</button><button data-act="close-recipe">Fermer</button></div>
   </div></div>`;
@@ -357,8 +374,8 @@ function viewFilles() { return viewFillesCal(); }
 function recipeListHtml() {
   const q = norm(state.recipeQuery || "");
   const list = state.recipes.filter(x => !q || norm(x.name).includes(q) || (x.ingredients || []).some(i => norm(i.name).includes(q)));
-  return list.map(x => `<div class="card"><div class="row">${recLink(x)}<span class="sub ing">${ingLine(x)}</span>
-        <button data-act="edit-recipe" data-id="${x.id}">Modifier</button></div></div>`).join("") || '<div class="sub">Aucune recette trouvée.</div>';
+  return list.map(x => `<div class="card"><div class="row">${x.photo ? `<img class="thumb" src="${x.photo}" alt="">` : ""}${recLink(x)}<span class="sub ing">${ingLine(x)}</span>
+        <button data-act="edit-recipe" data-id="${x.id}">Modifier</button><button data-act="del-recipe" data-id="${x.id}">Supprimer</button></div></div>`).join("") || '<div class="sub">Aucune recette trouvée.</div>';
 }
 
 const DEFAULT_UNITS = "g,kg,ml,cl,l,pièce,paquet,pot,boîte,tranche,sachet,c. à soupe,c. à café,gousse,botte";
@@ -387,6 +404,7 @@ function viewRecipes() {
     <form data-form="recipe" class="card">
       <h2>${state.editRecipe ? "Modifier la recette" : "Nouvelle recette"}</h2>
       <input name="name" placeholder="Nom du plat" value="${esc(state.draftName ?? r.name)}" required>
+      <div class="row"><input type="file" name="photo" accept="image/*" style="width:auto">${r.photo ? `<img class="thumb" src="${r.photo}" alt="">` : ""}</div>
       <label>Ingrédients : choisis dans le stock pour éviter les doublons. Un nouveau nom crée le produit au stock.</label>
       <datalist id="stocklist">${stockList}</datalist>
       ${rows}
@@ -408,13 +426,24 @@ function readDraft() {
   state.draftIngs = ns.map((n, i) => ({ name: n, qty: qs[i] || "", unit: us[i] || "" }));
 }
 
+// Liste du stock filtrée par la recherche.
+function stockListHtml() {
+  const q = norm(state.stockQuery || "");
+  const list = state.stock.filter(x => !q || norm(x.name).includes(q));
+  const units = unitList();
+  return list.map(x => `<div class="card row"><input class="sname" value="${esc(x.name)}" data-sname="${x.id}" title="Nom de l'ingrédient">
+        <input class="qty" type="number" step="any" min="0" value="${Number(x.qty) || 0}" data-stock="${x.id}">
+        <select class="unit" data-sunit="${x.id}"><option value="">—</option>${[...new Set([...units, x.unit].filter(Boolean))].map(u => `<option value="${esc(u)}"${u === x.unit ? " selected" : ""}>${esc(u)}</option>`).join("")}</select>
+        <button data-act="del-stock" data-id="${x.id}">Retirer</button>
+        <span class="sub ing">Utilisé dans : ${esc(usedIn(x)) || "aucune recette"}</span></div>`).join("") || '<div class="sub">Aucun produit trouvé.</div>';
+}
+
 function viewStock() {
   const s = state.stock.find(x => x.id === state.editStock) || { name: "", qty: "", unit: "" };
   return `<div class="two">
     <div><h2>Stock (${state.stock.length})</h2>
-      ${state.stock.map(x => `<div class="card row"><input class="sname" value="${esc(x.name)}" data-sname="${x.id}" title="Nom de l'ingrédient"><span class="sub ing">Utilisé dans : ${esc(usedIn(x)) || "aucune recette"}</span>
-        <input class="qty" type="number" step="any" min="0" value="${Number(x.qty) || 0}" data-stock="${x.id}"> <span class="sub">${esc(x.unit)}</span>
-        <button data-act="del-stock" data-id="${x.id}">Retirer</button></div>`).join("") || '<div class="sub">Stock vide.</div>'}
+      <input class="rq" data-sq placeholder="Rechercher un produit…" value="${esc(state.stockQuery || "")}">
+      <div id="slist">${stockListHtml()}</div>
     </div>
     <form data-form="stock" class="card">
       <h2>Ajouter au stock</h2>
@@ -447,6 +476,12 @@ async function run(fn, ok) {
 
 // Recherche de recettes : la liste se filtre pendant la saisie, sans perdre le champ.
 document.addEventListener("input", e => {
+  if (e.target.dataset.sq !== undefined) {
+    state.stockQuery = e.target.value;
+    const l = document.getElementById("slist");
+    if (l) l.innerHTML = stockListHtml();
+    return;
+  }
   if (e.target.dataset.rq === undefined) return;
   state.recipeQuery = e.target.value;
   const l = document.getElementById("rlist");
@@ -459,6 +494,7 @@ function onChange(e) {
     readDraft();
     return run(() => writeSetting("units", t.value.split(",").map(x => x.trim()).filter(Boolean).join(",")).then(render), "Unités enregistrées");
   }
+  if (t.dataset.sunit) return run(async () => { const item = state.stock.find(x => x.id === t.dataset.sunit); if (item) { item.unit = t.value; await writeStock(item); } render(); }, "Unité mise à jour");
   if (t.dataset.sname) return run(() => renameStock(t.dataset.sname, t.value).then(render), "Nom mis à jour");
   if (t.dataset.pday) return run(() => movePlanned(t.dataset.pday, t.value).then(render), "Repas déplacé");
   if (t.dataset.fslot) {
@@ -538,6 +574,8 @@ function onSubmit(e) {
       .filter(x => x.name).filter((x, i, arr) => arr.findIndex(y => norm(y.name) === norm(x.name)) === i);
     const rec = { id: state.editRecipe || uid(), name: String(fd.get("name")).trim(), ingredients };
     run(async () => {
+      const file = fd.get("photo");
+      rec.photo = file && file.size ? await shrinkImage(file) : ((state.recipes.find(x => x.id === rec.id) || {}).photo || null);
       for (const ing of rec.ingredients) {
         let item = stockOf(ing);
         if (!item) { item = { id: uid(), name: ing.name, qty: 0, unit: ing.unit }; await writeStock(item); }

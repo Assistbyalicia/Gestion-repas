@@ -171,8 +171,8 @@ async function setSlot(id, slot) {
   if (error) throw error;
 }
 
-async function addPlanned(recipeId, day) {
-  const item = { id: uid(), recipe_id: recipeId, day: day || null };
+async function addPlanned(recipeId, day, label) {
+  const item = { id: uid(), recipe_id: recipeId || null, day: day || null, label: label || "" };
   if (!SHARED) { state.planned.push(item); return persistLocal(); }
   const { error } = await sb.from("planned_meals").insert(item);
   if (error) throw error;
@@ -259,7 +259,7 @@ function daySelect(attr, sel) {
 
 // Champ recette : on tape, la liste se filtre ; un nom inconnu crée la recette.
 function recipeField() {
-  return `<input name="recipe" list="rlist" placeholder="Tape un plat…" autocomplete="off" required><datalist id="rlist">${state.recipes.map(r => `<option value="${esc(r.name)}"></option>`).join("")}</datalist>`;
+  return `<input name="recipe" list="rlist" placeholder="Tape un plat ou un reste…" autocomplete="off" required><datalist id="rlist">${state.recipes.map(r => `<option value="${esc(r.name)}"></option>`).join("")}</datalist>`;
 }
 
 // Produit du stock lié à un ingrédient : lien direct (sid), sinon même nom.
@@ -309,8 +309,15 @@ function peopleSelect(p) {
 
 // Ingrédients d'une recette, sur une ligne.
 function ingLine(rec) {
-  if (!rec || !(rec.ingredients || []).length) return "Pas encore d'ingrédients";
+  if (!rec) return "";
+  if (!(rec.ingredients || []).length) return "Pas encore d'ingrédients";
   return rec.ingredients.map(i => esc(i.name) + (Number(i.qty) ? " " + fmt(i.qty) + (i.unit ? " " + esc(i.unit) : "") : "")).join(" · ");
+}
+
+// Nom d'un repas prévu : recette cliquable, ou repas libre (texte).
+function mealName(p) {
+  const rec = state.recipes.find(r => r.id === p.recipe_id);
+  return rec ? recLink(rec) : `<b>${esc(p.label || "Repas")}</b>`;
 }
 
 // Nom de recette cliquable : ouvre la fiche.
@@ -371,7 +378,7 @@ function viewWeek() {
   const presenceSlot = (k, slot) => { const v = (state.days[k] || {})["fille_" + slot] || ""; return v === "12" ? "2 filles" : v ? "1 fille : " + filleName(v) : "Personne"; };
   const mealLine = p => {
     const rec = state.recipes.find(r => r.id === p.recipe_id);
-    return `<div class="meal-line" draggable="true" data-drag="${p.id}"><span>${recLink(rec)}</span><span class="sub">${peopleOf(p)} pers.</span><button data-act="unplace" data-id="${p.id}">Annuler</button><div class="sub ing">${ingLine(rec)}</div></div>`;
+    return `<div class="meal-line" draggable="true" data-drag="${p.id}"><span>${mealName(p)}</span><span class="sub">${peopleOf(p)} pers.</span><button data-act="unplace" data-id="${p.id}">Annuler</button><div class="sub ing">${ingLine(rec)}</div></div>`;
   };
   const dayBlocks = [...Array(7)].map((_, i) => iso(addDays(state.weekStart, i))).map(k => {
     const rows = weekRows.filter(p => p.day === k);
@@ -386,12 +393,12 @@ function viewWeek() {
   const unplaced = state.planned.filter(p => !p.day);
   const row = p => {
     const rec = state.recipes.find(r => r.id === p.recipe_id), d = new Date(p.day + "T00:00");
-    return `<div class="row planned-item">${daySelect(`data-pday="${p.id}"`, p.day)}${recLink(rec)}${slotSelect(p)}<span class="sub">${esc(slotHint(p))}</span><button data-act="unplace" data-id="${p.id}">Annuler</button><div class="sub ing">${ingLine(rec)}</div></div>`;
+    return `<div class="row planned-item">${mealName(p)}<span class="sub">${peopleOf(p)} pers.</span><button data-act="unplace" data-id="${p.id}">Annuler</button><div class="sub ing">${ingLine(rec)}</div></div>`;
   };
   return `<div class="bar"><button data-act="prev">←</button><b>Du ${fr(start)} au ${fr(end)}</b><button data-act="next">→</button><button data-act="today">Aujourd’hui</button></div>
     <div class="card choisir"><h2>Choisir des repas (${unplaced.length} sans jour)</h2>
-      <div class="drop" data-dropday="" data-dropslot=""><div class="meal-cards">${unplaced.map(p => { const rec = state.recipes.find(r => r.id === p.recipe_id); return `<div class="row planned-item" draggable="true" data-drag="${p.id}">${recLink(rec)}
-        ${daySelect(`data-pday="${p.id}"`, "")}${slotBoxes(p)}${peopleSelect(p)}<button data-act="del-planned" data-id="${p.id}">Retirer</button><div class="sub ing">${ingLine(rec)}</div></div>`; }).join("") || '<div class="sub">Rien à placer.</div>'}</div></div>
+      <div class="drop" data-dropday="" data-dropslot=""><div class="meal-cards">${unplaced.map(p => { const rec = state.recipes.find(r => r.id === p.recipe_id); return `<div class="row planned-item" draggable="true" data-drag="${p.id}">${mealName(p)}
+        ${peopleSelect(p)}<button data-act="del-planned" data-id="${p.id}">Retirer</button></div>`; }).join("") || '<div class="sub">Rien à placer.</div>'}</div></div>
       <form data-form="planned" class="row" style="margin-top:8px">${recipeField()}
         <button class="primary" type="submit">Ajouter sans jour</button></form></div>
     <div class="card" style="margin-top:12px"><h2>Repas prévus (${weekRows.length})</h2>
@@ -686,9 +693,9 @@ function onSubmit(e) {
   if (f.dataset.form === "planned") {
     const name = String(fd.get("recipe") || "").trim(), day = fd.get("day") || "";
     if (name) run(async () => {
-      let rec = state.recipes.find(r => norm(r.name) === norm(name));
-      if (!rec) { rec = { id: uid(), name, ingredients: [] }; await writeRecipe(rec); }
-      await addPlanned(rec.id, day); await refresh();
+      // Recette connue : on la prévoit. Sinon : repas libre (reste, sortie, fond de frigo…).
+      const rec = state.recipes.find(r => norm(r.name) === norm(name));
+      await addPlanned(rec ? rec.id : null, day, rec ? "" : name); await refresh();
     }, "Repas ajouté");
   }
   if (f.dataset.form === "stock") {

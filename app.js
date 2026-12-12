@@ -395,8 +395,8 @@ function viewRecipes() {
         <button type="button" data-act="new-recipe">Nouvelle</button>
         ${state.editRecipe ? '<button type="button" data-act="del-recipe" data-id="' + state.editRecipe + '">Supprimer</button>' : ""}</div>
     </form>
-    <div class="card" style="grid-column:1/-1"><label>Mes unités, séparées par des virgules (menu des ingrédients)</label>
-      <input data-units value="${esc(state.settings.units ?? DEFAULT_UNITS)}"></div></div>`;
+    <details class="card units-box" style="grid-column:1/-1"><summary class="sub">Mes unités (séparées par des virgules)</summary>
+      <input data-units value="${esc(state.settings.units ?? DEFAULT_UNITS)}"></details></div>`;
 }
 
 // Garde ce qui est tapé dans le formulaire avant de le redessiner.

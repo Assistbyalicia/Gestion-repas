@@ -33,6 +33,7 @@ const state = {
   courseTo: iso(addDays(new Date(), 13)),
   editRecipe: null,
   editStock: null,
+  draftTagStr: null,
   showAdd: false,
   filleDay: null,
   tirage: null,
@@ -552,6 +553,7 @@ function viewRecipes() {
     const cur = state.recipes.find(x => x.id === state.editRecipe);
     state.draftFor = state.editRecipe;
     state.draftName = null;
+    state.draftTagStr = null;
     state.draftServings = cur ? cur.servings || 4 : 4;
     state.draftIngs = cur ? (cur.ingredients || []).map(i => ({ name: i.name, qty: i.qty || "", unit: i.unit || "" })) : [];
     if (!state.draftIngs.length) state.draftIngs = [{ name: "", qty: "", unit: "" }];
@@ -575,7 +577,8 @@ function viewRecipes() {
     <form data-form="recipe" class="card">
       <h2>${state.editRecipe ? "Modifier la recette" : "Nouvelle recette"}</h2>
       <input name="name" placeholder="Nom du plat" value="${esc(state.draftName ?? r.name)}" required>
-      <input name="tags" placeholder="Tags : végé, rapide, enfants… (virgules)" value="${esc((r.tags || []).join(", "))}">
+      ${allTags.length ? `<div class="tag-picker">${allTags.map(t => { const on = (state.draftTagStr !== null ? state.draftTagStr : (r.tags || []).join(", ")).split(",").map(x => norm(x.trim())).includes(norm(t)); return `<button type="button" class="tag${on ? " on" : ""}" data-act="form-tag" data-tag="${esc(t)}">${esc(t)}</button>`; }).join("")}</div>` : ""}
+      <input name="tags" placeholder="Nouveau tag… (virgules)" value="${esc(state.draftTagStr !== null ? state.draftTagStr : (r.tags || []).join(", "))}">
       <div class="bar" style="gap:4px"><span class="sub">Note :</span>${starsHtml(r.rating, r.id ?? "", false)}<span class="sub">(ouvre la fiche pour noter)</span></div>
       <label>Pour combien de personnes (les quantités sont données pour ce nombre)</label>
       <input name="servings" type="number" min="1" step="1" value="${state.draftServings ?? r.servings ?? 4}">
@@ -599,6 +602,7 @@ function readDraft() {
   if (!f) return;
   const fd = new FormData(f), ns = fd.getAll("ing_name"), qs = fd.getAll("ing_qty"), us = fd.getAll("ing_unit");
   state.draftName = String(fd.get("name") || "");
+  state.draftTagStr = String(fd.get("tags") || "");
   state.draftServings = fd.get("servings") || 4;
   state.draftIngs = ns.map((n, i) => ({ name: n, qty: qs[i] || "", unit: us[i] || "" }));
 }
@@ -609,24 +613,30 @@ function stockListHtml() {
   const list = state.stock.filter(x => !q || norm(x.name).includes(q));
   const units = unitList();
   if (!list.length) return '<div class="sub">Aucun produit trouvé.</div>';
-  return list.map(x => {
+  const cardHtml = x => {
     const hasMin = Number(x.min_qty) > 0, qty = Number(x.qty || 0);
     const low = hasMin && qty < Number(x.min_qty);
-    const dot = `<span class="dot ${hasMin ? (low ? "dot-red" : "dot-green") : "dot-gray"}" title="${hasMin ? (low ? "Stock bas" : "Stock ok") : "Sans seuil"}"></span>`;
-    const usage = usedIn(x);
+    const dot = `<span class="dot ${hasMin ? (low ? "dot-red" : "dot-green") : "dot-gray"}"></span>`;
     return `<div class="stock-card">
-      <div class="stock-top">
+      <div class="stock-row1">
         ${dot}<input class="sname" value="${esc(x.name)}" data-sname="${x.id}">
         <input class="qty" type="number" step="any" min="0" value="${qty}" data-stock="${x.id}">
         <select class="unit" data-sunit="${x.id}"><option value="">—</option>${[...new Set([...units, x.unit].filter(Boolean))].map(u => `<option value="${esc(u)}"${u === x.unit ? " selected" : ""}>${esc(u)}</option>`).join("")}</select>
+        <button data-act="del-stock" data-id="${x.id}" title="Retirer">✕</button>
       </div>
-      <div class="stock-bottom">
-        <span class="sub">${usage ? `→ ${esc(usage)}` : "non utilisé"}</span>
-        <label class="min-label"><span class="sub">Min</span><input class="min-qty" type="number" step="any" min="0" value="${x.min_qty ?? ""}" placeholder="—" data-minqty="${x.id}"></label>
-        <button data-act="del-stock" data-id="${x.id}">Retirer</button>
+      <div class="stock-row2">
+        <input class="scat" value="${esc(x.category || "")}" placeholder="Catégorie" data-scat="${x.id}" title="Catégorie">
+        <label class="min-label sub">Min <input class="min-qty" type="number" step="any" min="0" value="${x.min_qty ?? ""}" placeholder="—" data-minqty="${x.id}"></label>
       </div>
     </div>`;
-  }).join("");
+  };
+  // Regrouper par catégorie
+  const groups = {};
+  for (const x of list) { const c = x.category || ""; (groups[c] = groups[c] || []).push(x); }
+  const cats = Object.keys(groups).sort((a, b) => !a ? 1 : !b ? -1 : a.localeCompare(b, "fr"));
+  return cats.map(cat =>
+    `<details class="cat-group" open><summary class="cat-title">${cat ? esc(cat) : "Sans catégorie"} <span class="sub">(${groups[cat].length})</span></summary>${groups[cat].map(cardHtml).join("")}</details>`
+  ).join("");
 }
 
 function viewStock() {
@@ -684,6 +694,7 @@ document.addEventListener("input", e => {
 function onChange(e) {
   const t = e.target;
   if (t.dataset.tagsel !== undefined) { state.tagFilter = t.value || null; return render(); }
+  if (t.dataset.scat !== undefined) { const item = state.stock.find(s => s.id === t.dataset.scat); if (item) return run(async () => { item.category = t.value.trim(); await writeStock(item); render(); }, "Catégorie mise à jour"); }
   if (t.dataset.personnes !== undefined) {
     return run(() => writeSetting("personnes", String(Math.max(1, parseInt(t.value) || 2))).then(render), "Nombre de personnes enregistré");
   }
@@ -798,6 +809,17 @@ function onClick(e) {
   if (a === "rate") {
     const rec = state.recipes.find(r => r.id === b.dataset.id);
     if (rec) { const n = Number(b.dataset.n); rec.rating = rec.rating === n ? null : n; run(() => writeRecipe(rec).then(render), "Note enregistrée"); }
+  }
+  if (a === "form-tag") {
+    const inp = document.querySelector('form[data-form="recipe"] input[name="tags"]');
+    if (!inp) return;
+    const tags = inp.value.split(",").map(t => t.trim()).filter(Boolean);
+    const tag = b.dataset.tag, idx = tags.findIndex(t => norm(t) === norm(tag));
+    if (idx >= 0) tags.splice(idx, 1); else tags.push(tag);
+    inp.value = tags.join(", ");
+    state.draftTagStr = inp.value;
+    document.querySelectorAll('[data-act="form-tag"]').forEach(el => el.classList.toggle("on", tags.some(t => norm(t) === norm(el.dataset.tag))));
+    return;
   }
   if (a === "tag-filter") { state.tagFilter = b.dataset.tag || null; return render(); }
   if (a === "toggle-history") { state.showHistory = !state.showHistory; return render(); }

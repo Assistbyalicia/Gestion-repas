@@ -234,7 +234,7 @@ function viewWeek() {
   const unplaced = state.planned.filter(p => !p.day);
   const row = p => {
     const rec = state.recipes.find(r => r.id === p.recipe_id), d = new Date(p.day + "T00:00");
-    return `<div class="row planned-item"><span class="meal-day">${DAYS[d.getDay()]} ${d.getDate()}</span><b>${esc(rec ? rec.name : "Recette supprimée")}</b><span class="sub">${esc(presenceHint(p.day))}</span><button data-act="next-week" data-id="${p.id}">→ Semaine prochaine</button></div>`;
+    return `<div class="row planned-item"><span class="meal-day">${DAYS[d.getDay()]} ${d.getDate()}</span><b>${esc(rec ? rec.name : "Recette supprimée")}</b><span class="sub">${esc(presenceHint(p.day))}</span><button data-act="unplace" data-id="${p.id}">Annuler</button></div>`;
   };
   return `<div class="bar"><button data-act="prev">←</button><b>Du ${fr(start)} au ${fr(end)}</b><button data-act="next">→</button><button data-act="today">Aujourd’hui</button></div>
     ${legend}
@@ -243,7 +243,7 @@ function viewWeek() {
       ${weekRows.map(row).join("") || '<div class="sub">Aucun repas prévu sur cette semaine.</div>'}</div>
     <div class="card"><h2>Choisir des repas (${unplaced.length} sans jour)</h2>
       ${unplaced.map(p => { const rec = state.recipes.find(r => r.id === p.recipe_id); return `<div class="row planned-item"><b>${esc(rec ? rec.name : "Recette supprimée")}</b>
-        ${daySelect(`data-pday="${p.id}"`, "")}<button data-act="next-week-unplaced" data-id="${p.id}">→ Semaine prochaine</button><button data-act="del-planned" data-id="${p.id}">Retirer</button></div>`; }).join("") || '<div class="sub">Rien à placer.</div>'}
+        ${daySelect(`data-pday="${p.id}"`, "")}<button data-act="del-planned" data-id="${p.id}">Retirer</button></div>`; }).join("") || '<div class="sub">Rien à placer.</div>'}
       <form data-form="planned" class="row" style="margin-top:8px">${recipeField()}
         <button class="primary" type="submit">Ajouter sans jour</button></form></div>`;
 }
@@ -403,7 +403,7 @@ function onClick(e) {
   }
   if (a === "del-stock") run(async () => { await removeStock(b.dataset.id); await refresh(); }, "Retiré du stock");
   if (a === "del-planned") run(async () => { await removePlanned(b.dataset.id); await refresh(); }, "Retiré des prévus");
-  if (a === "next-week-unplaced") run(() => movePlanned(b.dataset.id, iso(addDays(state.weekStart, 7))).then(render), "Envoyé à la semaine prochaine");
+  if (a === "unplace") run(() => movePlanned(b.dataset.id, "").then(render), "Repas remis à choisir");
   if (a === "next-week") {
     const p = state.planned.find(x => x.id === b.dataset.id);
     if (p && p.day) run(() => movePlanned(p.id, iso(addDays(new Date(p.day + "T00:00"), 7))).then(render), "Reporté à la semaine prochaine");

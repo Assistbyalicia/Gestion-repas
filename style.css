@@ -535,6 +535,7 @@ img.photo { width: 100%; max-height: 220px; object-fit: cover; border-radius: va
 .tag:hover, .tag.on { filter: brightness(1.15) }
 .tag.reset { background: var(--line) }
 .tag-cloud { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 2px }
+.tag-select { margin: 8px 0; width: 100%; max-width: 220px }
 .rec-meta { display: flex; align-items: center; gap: 4px; padding: 4px 0 0; flex-wrap: wrap }
 
 /* --- Étoiles --- */
@@ -554,6 +555,7 @@ img.photo { width: 100%; max-height: 220px; object-fit: cover; border-radius: va
 .cesoir-meal { flex: 1 }
 
 /* --- Historique --- */
+.hist-box { margin-top: 24px }
 .hist-box summary { cursor: pointer; list-style: none; padding: 2px 0 }
 .hist-box summary::-webkit-details-marker { display: none }
 .hist-week { padding: 8px 0; border-bottom: 1px solid var(--line) }
@@ -562,6 +564,22 @@ img.photo { width: 100%; max-height: 220px; object-fit: cover; border-radius: va
 .hist-meals { display: flex; flex-wrap: wrap; gap: 6px }
 .hist-item { font-size: 12px; background: var(--bg); border-radius: var(--radius-sm); padding: 2px 7px }
 .hist-day { font-weight: 700; opacity: .6 }
+
+/* --- Stock cards --- */
+.stock-card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 10px 14px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 6px }
+.stock-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.stock-top .sname { flex: 1; min-width: 120px; font-weight: 600 }
+.stock-top .qty { width: 70px; flex: none }
+.stock-top .unit { width: 80px; flex: none }
+.stock-bottom { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.stock-bottom .sub { flex: 1; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.min-label { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap }
+.min-label .sub { font-weight: 600; color: var(--muted) }
+.min-qty { width: 60px !important; font-size: 12px }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none }
+.dot-red { background: #e74c3c }
+.dot-green { background: #27ae60 }
+.dot-gray { background: var(--line) }
 
 /* --- Stock bas --- */
 .low-stock { margin-bottom: 10px; border-left: 3px solid #e74c3c }

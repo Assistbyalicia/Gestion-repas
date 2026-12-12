@@ -557,9 +557,9 @@ function viewRecipes() {
     if (!state.draftIngs.length) state.draftIngs = [{ name: "", qty: "", unit: "" }];
   }
   const r = state.recipes.find(x => x.id === state.editRecipe) || { name: "", tags: [], rating: null };
-  // Nuage de tags existants
+  // Menu déroulant de filtrage par tag
   const allTags = [...new Set(state.recipes.flatMap(x => x.tags || []))].sort((a, b) => a.localeCompare(b, "fr"));
-  const tagCloud = allTags.length ? `<div class="tag-cloud">${allTags.map(t => `<button class="tag${state.tagFilter === t ? " on" : ""}" data-act="tag-filter" data-tag="${esc(t)}">${esc(t)}</button>`).join("")}${state.tagFilter ? '<button class="tag reset" data-act="tag-filter" data-tag="">✕ Tout</button>' : ""}</div>` : "";
+  const tagCloud = allTags.length ? `<select data-tagsel class="tag-select"><option value="">Tous les tags</option>${allTags.map(t => `<option value="${esc(t)}"${state.tagFilter === t ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>` : "";
   const stockList = [...new Set(state.stock.map(x => x.name))].map(n => `<option value="${esc(n)}"></option>`).join("");
   const rows = state.draftIngs.map((i, idx) => `<div class="row ingrow">
       <input name="ing_name" list="stocklist" value="${esc(i.name)}" placeholder="Ingrédient (tape pour filtrer)" autocomplete="off">
@@ -608,12 +608,25 @@ function stockListHtml() {
   const q = norm(state.stockQuery || "");
   const list = state.stock.filter(x => !q || norm(x.name).includes(q));
   const units = unitList();
-  return list.map(x => `<div class="card row"><input class="sname" value="${esc(x.name)}" data-sname="${x.id}" title="Nom de l'ingrédient">
-        <input class="qty" type="number" step="any" min="0" value="${Number(x.qty) || 0}" data-stock="${x.id}">
+  if (!list.length) return '<div class="sub">Aucun produit trouvé.</div>';
+  return list.map(x => {
+    const hasMin = Number(x.min_qty) > 0, qty = Number(x.qty || 0);
+    const low = hasMin && qty < Number(x.min_qty);
+    const dot = `<span class="dot ${hasMin ? (low ? "dot-red" : "dot-green") : "dot-gray"}" title="${hasMin ? (low ? "Stock bas" : "Stock ok") : "Sans seuil"}"></span>`;
+    const usage = usedIn(x);
+    return `<div class="stock-card">
+      <div class="stock-top">
+        ${dot}<input class="sname" value="${esc(x.name)}" data-sname="${x.id}">
+        <input class="qty" type="number" step="any" min="0" value="${qty}" data-stock="${x.id}">
         <select class="unit" data-sunit="${x.id}"><option value="">—</option>${[...new Set([...units, x.unit].filter(Boolean))].map(u => `<option value="${esc(u)}"${u === x.unit ? " selected" : ""}>${esc(u)}</option>`).join("")}</select>
+      </div>
+      <div class="stock-bottom">
+        <span class="sub">${usage ? `→ ${esc(usage)}` : "non utilisé"}</span>
+        <label class="min-label"><span class="sub">Min</span><input class="min-qty" type="number" step="any" min="0" value="${x.min_qty ?? ""}" placeholder="—" data-minqty="${x.id}"></label>
         <button data-act="del-stock" data-id="${x.id}">Retirer</button>
-        <input class="qty min-qty" type="number" step="any" min="0" value="${x.min_qty ?? ""}" placeholder="Min" data-minqty="${x.id}" title="Seuil d'alerte (vide = pas d'alerte)">
-        <span class="sub ing">Utilisé dans : ${esc(usedIn(x)) || "aucune recette"}</span></div>`).join("") || '<div class="sub">Aucun produit trouvé.</div>';
+      </div>
+    </div>`;
+  }).join("");
 }
 
 function viewStock() {
@@ -670,6 +683,7 @@ document.addEventListener("input", e => {
 
 function onChange(e) {
   const t = e.target;
+  if (t.dataset.tagsel !== undefined) { state.tagFilter = t.value || null; return render(); }
   if (t.dataset.personnes !== undefined) {
     return run(() => writeSetting("personnes", String(Math.max(1, parseInt(t.value) || 2))).then(render), "Nombre de personnes enregistré");
   }

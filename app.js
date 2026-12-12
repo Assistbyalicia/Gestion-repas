@@ -97,7 +97,7 @@ const filleLabel = f => f === "12" ? filleName("1") + " & " + filleName("2") : f
 
 async function writeRecipe(rec) {
   if (!SHARED) { state.recipes = state.recipes.filter(r => r.id !== rec.id).concat(rec); return persistLocal(); }
-  const { error } = await sb.from("recipes").upsert({ id: rec.id, name: rec.name, ingredients: rec.ingredients, photo: rec.photo || null });
+  const { error } = await sb.from("recipes").upsert({ id: rec.id, name: rec.name, ingredients: rec.ingredients, photo: rec.photo || null, servings: rec.servings || 4 });
   if (error) throw error;
 }
 
@@ -118,7 +118,7 @@ async function adjustStock(recipeId, dir) {
   const rec = state.recipes.find(r => r.id === recipeId);
   if (!rec) return;
   for (const ing of rec.ingredients || []) {
-    const q = Number(ing.qty) || 0;
+    const q = (Number(ing.qty) || 0) * factorOf(rec);
     const item = q && stockOf(ing);
     if (!item) continue;
     item.qty = Math.max(0, Number(item.qty || 0) + dir * q);
@@ -205,7 +205,7 @@ function shoppingList(from, to) {
     for (const ing of rec.ingredients || []) {
       const key = norm(ing.name) + "|" + norm(ing.unit);
       need[key] = need[key] || { name: ing.name, unit: ing.unit, qty: 0, estime: false };
-      const q = Number(ing.qty) || 0;
+      const q = (Number(ing.qty) || 0) * factorOf(rec);
       need[key].qty += q || 1; // sans quantité : 1 par défaut
       if (!q) need[key].estime = true;
     }
@@ -276,6 +276,9 @@ function shrinkImage(file) {
     img.src = url;
   });
 }
+
+// Facteur d'échelle : quantités de la recette ramenées au nombre de personnes réglé.
+function factorOf(rec) { return (Number(state.settings.personnes) || 4) / (Number(rec.servings) || 4); }
 
 // Ingrédients d'une recette, sur une ligne.
 function ingLine(rec) {
@@ -398,6 +401,7 @@ function viewRecipes() {
     const cur = state.recipes.find(x => x.id === state.editRecipe);
     state.draftFor = state.editRecipe;
     state.draftName = null;
+    state.draftServings = cur ? cur.servings || 4 : 4;
     state.draftIngs = cur ? (cur.ingredients || []).map(i => ({ name: i.name, qty: i.qty || "", unit: i.unit || "" })) : [];
     if (!state.draftIngs.length) state.draftIngs = [{ name: "", qty: "", unit: "" }];
   }
@@ -416,6 +420,8 @@ function viewRecipes() {
     <form data-form="recipe" class="card">
       <h2>${state.editRecipe ? "Modifier la recette" : "Nouvelle recette"}</h2>
       <input name="name" placeholder="Nom du plat" value="${esc(state.draftName ?? r.name)}" required>
+      <label>Pour combien de personnes (les quantités sont données pour ce nombre)</label>
+      <input name="servings" type="number" min="1" step="1" value="${state.draftServings ?? r.servings ?? 4}">
       <div class="row"><input type="file" name="photo" accept="image/*" style="width:auto">${r.photo ? `<img class="thumb" src="${r.photo}" alt="">` : ""}</div>
       <label>Ingrédients : choisis dans le stock pour éviter les doublons. Un nouveau nom crée le produit au stock.</label>
       <datalist id="stocklist">${stockList}</datalist>
@@ -425,7 +431,8 @@ function viewRecipes() {
         <button type="button" data-act="new-recipe">Nouvelle</button>
         ${state.editRecipe ? '<button type="button" data-act="del-recipe" data-id="' + state.editRecipe + '">Supprimer</button>' : ""}</div>
     </form>
-    <details class="card units-box" style="grid-column:1/-1"><summary class="sub">Mes unités (séparées par des virgules)</summary>
+    <details class="card units-box" style="grid-column:1/-1"><summary class="sub">Réglages : personnes pour les courses, mes unités</summary>
+      <label>Nombre de personnes (courses et stock)</label><input type="number" min="1" data-personnes value="${state.settings.personnes ?? 4}">
       <input data-units value="${esc(state.settings.units ?? DEFAULT_UNITS)}"></details></div>`;
 }
 
@@ -435,6 +442,7 @@ function readDraft() {
   if (!f) return;
   const fd = new FormData(f), ns = fd.getAll("ing_name"), qs = fd.getAll("ing_qty"), us = fd.getAll("ing_unit");
   state.draftName = String(fd.get("name") || "");
+  state.draftServings = fd.get("servings") || 4;
   state.draftIngs = ns.map((n, i) => ({ name: n, qty: qs[i] || "", unit: us[i] || "" }));
 }
 
@@ -502,6 +510,9 @@ document.addEventListener("input", e => {
 
 function onChange(e) {
   const t = e.target;
+  if (t.dataset.personnes !== undefined) {
+    return run(() => writeSetting("personnes", String(Math.max(1, parseInt(t.value) || 4))).then(render), "Nombre de personnes enregistré");
+  }
   if (t.dataset.units !== undefined) {
     readDraft();
     return run(() => writeSetting("units", t.value.split(",").map(x => x.trim()).filter(Boolean).join(",")).then(render), "Unités enregistrées");
@@ -585,7 +596,7 @@ function onSubmit(e) {
     const names = fd.getAll("ing_name"), qs = fd.getAll("ing_qty"), us = fd.getAll("ing_unit");
     const ingredients = names.map((n, i) => ({ name: String(n).trim(), qty: parseFloat(String(qs[i] || "").replace(",", ".")) || 0, unit: String(us[i] || "").trim() }))
       .filter(x => x.name).filter((x, i, arr) => arr.findIndex(y => norm(y.name) === norm(x.name)) === i);
-    const rec = { id: state.editRecipe || uid(), name: String(fd.get("name")).trim(), ingredients };
+    const rec = { id: state.editRecipe || uid(), name: String(fd.get("name")).trim(), ingredients, servings: Math.max(1, parseInt(fd.get("servings")) || 4) };
     run(async () => {
       const file = fd.get("photo");
       rec.photo = file && file.size ? await shrinkImage(file) : ((state.recipes.find(x => x.id === rec.id) || {}).photo || null);

@@ -219,6 +219,12 @@ function recipeField() {
   return `<input name="recipe" list="rlist" placeholder="Tape un plat…" autocomplete="off" required><datalist id="rlist">${state.recipes.map(r => `<option value="${esc(r.name)}"></option>`).join("")}</datalist>`;
 }
 
+// Ingrédients d'une recette, sur une ligne.
+function ingLine(rec) {
+  if (!rec || !(rec.ingredients || []).length) return "Pas encore d'ingrédients";
+  return rec.ingredients.map(i => esc(i.name) + (Number(i.qty) ? " " + fmt(i.qty) + (i.unit ? " " + esc(i.unit) : "") : "")).join(" · ");
+}
+
 function viewWeek() {
   const start = state.weekStart, end = addDays(start, 6);
   const days = [...Array(7)].map((_, i) => addDays(start, i));
@@ -234,7 +240,7 @@ function viewWeek() {
   const unplaced = state.planned.filter(p => !p.day);
   const row = p => {
     const rec = state.recipes.find(r => r.id === p.recipe_id), d = new Date(p.day + "T00:00");
-    return `<div class="row planned-item"><span class="meal-day">${DAYS[d.getDay()]} ${d.getDate()}</span><b>${esc(rec ? rec.name : "Recette supprimée")}</b><span class="sub">${esc(presenceHint(p.day))}</span><button data-act="unplace" data-id="${p.id}">Annuler</button></div>`;
+    return `<div class="row planned-item">${daySelect(`data-pday="${p.id}"`, p.day)}<b>${esc(rec ? rec.name : "Recette supprimée")}</b><span class="sub">${esc(presenceHint(p.day))}</span><button data-act="unplace" data-id="${p.id}">Annuler</button><div class="sub ing">${ingLine(rec)}</div></div>`;
   };
   return `<div class="bar"><button data-act="prev">←</button><b>Du ${fr(start)} au ${fr(end)}</b><button data-act="next">→</button><button data-act="today">Aujourd’hui</button></div>
     ${legend}
@@ -243,7 +249,7 @@ function viewWeek() {
       ${weekRows.map(row).join("") || '<div class="sub">Aucun repas prévu sur cette semaine.</div>'}</div>
     <div class="card"><h2>Choisir des repas (${unplaced.length} sans jour)</h2>
       ${unplaced.map(p => { const rec = state.recipes.find(r => r.id === p.recipe_id); return `<div class="row planned-item"><b>${esc(rec ? rec.name : "Recette supprimée")}</b>
-        ${daySelect(`data-pday="${p.id}"`, "")}<button data-act="del-planned" data-id="${p.id}">Retirer</button></div>`; }).join("") || '<div class="sub">Rien à placer.</div>'}
+        ${daySelect(`data-pday="${p.id}"`, "")}<button data-act="del-planned" data-id="${p.id}">Retirer</button><div class="sub ing">${ingLine(rec)}</div></div>`; }).join("") || '<div class="sub">Rien à placer.</div>'}
       <form data-form="planned" class="row" style="margin-top:8px">${recipeField()}
         <button class="primary" type="submit">Ajouter sans jour</button></form></div>`;
 }
@@ -293,7 +299,7 @@ function viewRecipes() {
   const lines = (r.ingredients || []).map(i => `${i.name}; ${i.qty}; ${i.unit}`).join("\n");
   return `<div class="two">
     <div><h2>Recettes (${state.recipes.length})</h2>
-      ${state.recipes.map(x => `<div class="card"><div class="row"><b>${esc(x.name)}</b><span class="sub">${(x.ingredients || []).length} ingrédients</span>
+      ${state.recipes.map(x => `<div class="card"><div class="row"><b>${esc(x.name)}</b><span class="sub ing">${ingLine(x)}</span>
         <button data-act="edit-recipe" data-id="${x.id}">Modifier</button></div></div>`).join("") || '<div class="sub">Aucune recette pour le moment.</div>'}
     </div>
     <form data-form="recipe" class="card">

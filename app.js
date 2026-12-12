@@ -493,7 +493,7 @@ function viewWeek() {
     return `<div class="row planned-item">${mealName(p)}<span class="sub">${peopleOf(p)} pers.</span><button data-act="unplace" data-id="${p.id}">Annuler</button><div class="sub ing">${ingLine(rec)}</div></div>`;
   };
   return `${bannerCeSoir()}
-    <div class="bar week-nav"><button data-act="prev">←</button><b>Du ${fr(start)} au ${fr(end)}</b><button data-act="next">→</button><button data-act="today">Aujourd’hui</button></div>
+    <div class="bar week-nav"><button data-act="prev">←</button><b>Du ${fr(start)} au ${fr(end)}</b><button data-act="next">→</button><button data-act="today">Aujourd'hui</button></div>
     <div class="card" style="margin-bottom:12px">
       <div class="day-grid">${dayBlocks}</div>
     </div>
@@ -501,9 +501,9 @@ function viewWeek() {
     <div class="tiles">${tiles}</div>
     <div class="card choisir" style="margin-top:12px">
       <div class="bar" style="margin-bottom:6px"><h2 style="margin:0">Repas de la semaine (${unplaced.length} sans jour) </h2><button data-act="tirage">🎲 Tirer au sort</button></div>
-      ${state.tirage && unplaced.some(p => p.id === state.tirage) ? (() => { const tp = unplaced.find(p => p.id === state.tirage), tr = state.recipes.find(r => r.id === tp.recipe_id); return `<div class="tirage"><span>Aujourd’hui : <b>${esc(tr ? tr.name : tp.label || "Repas")}</b></span><button class="primary" data-act="tirage-place" data-slot="midi">Midi</button><button class="primary" data-act="tirage-place" data-slot="soir">Soir</button><button data-act="tirage">Relancer</button><button data-act="tirage-close">Fermer</button></div>`; })() : ""}
+      ${state.tirage && unplaced.some(p => p.id === state.tirage) ? (() => { const tp = unplaced.find(p => p.id === state.tirage), tr = state.recipes.find(r => r.id === tp.recipe_id); return `<div class="tirage"><span>Aujourd'hui : <b>${esc(tr ? tr.name : tp.label || "Repas")}</b></span><button class="primary" data-act="tirage-place" data-slot="midi">Midi</button><button class="primary" data-act="tirage-place" data-slot="soir">Soir</button><button data-act="tirage">Relancer</button><button data-act="tirage-close">Fermer</button></div>`; })() : ""}
       <div class="drop" data-dropday="" data-dropslot=""><div class="meal-cards">${unplaced.map(p => { const rec = state.recipes.find(r => r.id === p.recipe_id); return `<div class="row planned-item" draggable="true" data-drag="${p.id}">${mealName(p)}
-        ${rec ? `<span class="sub">${esc(lastMadeLabel(rec.id))}</span>` : ""}${peopleSelect(p)}<button data-act="del-planned" data-id="${p.id}">Retirer</button></div>`; }).join("") || ‘<div class="sub">Rien à placer.</div>’}</div></div>
+        ${rec ? `<span class="sub">${esc(lastMadeLabel(rec.id))}</span>` : ""}${peopleSelect(p)}<button data-act="del-planned" data-id="${p.id}">Retirer</button></div>`; }).join("") || '<div class="sub">Rien à placer.</div>'}</div></div>
       <form data-form="planned" class="row" style="margin-top:8px">${recipeField()}
         <button class="primary" type="submit">+ Ajouter</button></form>
     </div>

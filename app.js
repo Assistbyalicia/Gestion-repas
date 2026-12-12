@@ -28,7 +28,7 @@ const state = {
   settings: { fille1: "Fille 1", fille2: "Fille 2" },
   filleMonth: (() => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d; })(),
   tab: "semaine",
-  weekStart: monday(new Date()),
+  weekStart: (() => { const x = new Date(); x.setHours(0, 0, 0, 0); return x; })(), // fenêtre de 7 jours glissants, à partir d'aujourd'hui
   courseFrom: iso(new Date()),
   courseTo: iso(addDays(new Date(), 13)),
   editRecipe: null,
@@ -389,16 +389,15 @@ function viewWeek() {
     return `<div class="row planned-item">${daySelect(`data-pday="${p.id}"`, p.day)}${recLink(rec)}${slotSelect(p)}<span class="sub">${esc(slotHint(p))}</span><button data-act="unplace" data-id="${p.id}">Annuler</button><div class="sub ing">${ingLine(rec)}</div></div>`;
   };
   return `<div class="bar"><button data-act="prev">←</button><b>Du ${fr(start)} au ${fr(end)}</b><button data-act="next">→</button><button data-act="today">Aujourd’hui</button><button class="primary" data-act="toggle-add">${state.showAdd ? "Fermer" : "+ Repas"}</button></div>
+    <div class="card" style="margin-top:12px"><h2>Repas prévus (${weekRows.length})</h2>
+      <div class="day-grid">${dayBlocks}</div></div>
     ${legend}
     <div class="tiles">${tiles}</div>
-        ${state.showAdd ? `<div class="card"><h2>Choisir des repas (${unplaced.length} sans jour)</h2>
+    ${state.showAdd ? `<div class="card"><h2>Choisir des repas (${unplaced.length} sans jour)</h2>
       <div class="drop" data-dropday="" data-dropslot=""><div class="meal-cards">${unplaced.map(p => { const rec = state.recipes.find(r => r.id === p.recipe_id); return `<div class="row planned-item" draggable="true" data-drag="${p.id}">${recLink(rec)}
         ${daySelect(`data-pday="${p.id}"`, "")}${slotBoxes(p)}${peopleSelect(p)}<button data-act="del-planned" data-id="${p.id}">Retirer</button><div class="sub ing">${ingLine(rec)}</div></div>`; }).join("") || '<div class="sub">Rien à placer.</div>'}</div></div>
       <form data-form="planned" class="row" style="margin-top:8px">${recipeField()}
-        <button class="primary" type="submit">Ajouter sans jour</button></form></div>` : ""}
-    <div class="card" style="margin-top:12px"><h2>Repas prévus cette semaine (${weekRows.length})</h2>
-      <div class="day-grid">${dayBlocks}</div></div>`;
-
+        <button class="primary" type="submit">Ajouter sans jour</button></form></div>` : ""}`;
 }
 
 // Planning : repas prévus, avec leur jour et le report à la semaine prochaine.
@@ -627,7 +626,7 @@ function onClick(e) {
   if (a === "toggle-add") { state.showAdd = !state.showAdd; return render(); }
   if (a === "prev") { state.weekStart = addDays(state.weekStart, -7); render(); }
   if (a === "next") { state.weekStart = addDays(state.weekStart, 7); render(); }
-  if (a === "today") { state.weekStart = monday(new Date()); render(); }
+  if (a === "today") { state.weekStart = (() => { const x = new Date(); x.setHours(0, 0, 0, 0); return x; })(); render(); }
   if (a === "print") window.print();
   if (a === "fprev" || a === "fnext") { const m = state.filleMonth; state.filleMonth = new Date(m.getFullYear(), m.getMonth() + (a === "fnext" ? 1 : -1), 1); render(); }
   if (a === "cycle-slot") {

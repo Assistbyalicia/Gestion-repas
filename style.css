@@ -167,3 +167,4 @@ img.photo{width:100%;max-height:220px;object-fit:cover;border-radius:10px;margin
 .pick-lbl{min-width:48px;font-size:13px;font-weight:600}
 button.pick{padding:4px 10px;font-size:13px;border-radius:99px}
 button.pick.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.tirage{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--soft);border-radius:10px;padding:8px 10px;margin:6px 0}

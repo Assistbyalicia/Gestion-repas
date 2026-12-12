@@ -34,7 +34,8 @@ const state = {
   editRecipe: null,
   editStock: null,
   showAdd: false,
-  filleDay: null,     // jour ouvert dans le Planning     // panneau « Choisir des repas » ouvert
+  filleDay: null,
+  tirage: null,       // repas tiré au sort     // jour ouvert dans le Planning     // panneau « Choisir des repas » ouvert
   openRecipe: null,   // id de la fiche recette ouverte
 };
 
@@ -426,7 +427,8 @@ function viewWeek() {
     return `<div class="row planned-item">${mealName(p)}<span class="sub">${peopleOf(p)} pers.</span><button data-act="unplace" data-id="${p.id}">Annuler</button><div class="sub ing">${ingLine(rec)}</div></div>`;
   };
   return `<div class="bar"><button data-act="prev">←</button><b>Du ${fr(start)} au ${fr(end)}</b><button data-act="next">→</button><button data-act="today">Aujourd’hui</button></div>
-    <div class="card choisir"><h2>Choisir des repas (${unplaced.length} sans jour)</h2>
+    <div class="card choisir"><h2>Choisir des repas (${unplaced.length} sans jour) <button data-act="tirage">🎲 Tirer au sort</button></h2>
+      ${state.tirage && unplaced.some(p => p.id === state.tirage) ? (() => { const tp = unplaced.find(p => p.id === state.tirage), tr = state.recipes.find(r => r.id === tp.recipe_id); return `<div class="tirage"><span>Aujourd'hui : <b>${esc(tr ? tr.name : tp.label || "Repas")}</b></span><button class="primary" data-act="tirage-place" data-slot="midi">Midi</button><button class="primary" data-act="tirage-place" data-slot="soir">Soir</button><button data-act="tirage">Relancer</button><button data-act="tirage-close">Fermer</button></div>`; })() : ""}
       <div class="drop" data-dropday="" data-dropslot=""><div class="meal-cards">${unplaced.map(p => { const rec = state.recipes.find(r => r.id === p.recipe_id); return `<div class="row planned-item" draggable="true" data-drag="${p.id}">${mealName(p)}
         ${rec ? `<span class="sub">${esc(lastMadeLabel(rec.id))}</span>` : ""}${peopleSelect(p)}<button data-act="del-planned" data-id="${p.id}">Retirer</button></div>`; }).join("") || '<div class="sub">Rien à placer.</div>'}</div></div>
       <form data-form="planned" class="row" style="margin-top:8px">${recipeField()}
@@ -656,6 +658,20 @@ function onClick(e) {
     const k = b.dataset.k, key = "fille_" + b.dataset.slot;
     state.days[k] = { ...(state.days[k] || {}), [key]: b.dataset.v };
     run(() => writeDay(k).then(render), "Enregistré");
+    return;
+  }
+  if (a === "tirage") {
+    const pool = state.planned.filter(p => !p.day);
+    if (!pool.length) return toast("Rien à tirer : choisis d'abord des repas.");
+    state.tirage = pool[Math.floor(Math.random() * pool.length)].id;
+    return render();
+  }
+  if (a === "tirage-close") { state.tirage = null; return render(); }
+  if (a === "tirage-place") {
+    const id = state.tirage, slot = b.dataset.slot;
+    if (!id) return;
+    state.tirage = null;
+    run(async () => { await movePlanned(id, iso(new Date())); await setSlot(id, slot); render(); }, "Repas placé pour aujourd'hui");
     return;
   }
   if (a === "close-day") { state.filleDay = null; return render(); }

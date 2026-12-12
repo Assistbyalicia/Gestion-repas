@@ -156,3 +156,10 @@ img.photo{width:100%;max-height:220px;object-fit:cover;border-radius:10px;margin
 .cal-d .band.f2{background:var(--f2i)}
 .cal-d .band.f12{background:var(--f12i)}
 .cal-d .band.none{background:var(--line)}
+.cal-d{cursor:pointer;font:inherit;color:inherit;text-align:left;border:1px solid var(--line)}
+.cal-d.picked{outline:2px solid var(--accent)}
+.pick-panel{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+.pick-boxes{display:flex;flex-direction:column;gap:4px}
+.pick-boxes .pres-row{flex-direction:row;align-items:center;gap:10px;margin:0}
+.pick-boxes .pres-row > span{min-width:80px;font-size:13px}
+.pick-boxes .pres-row label{font-size:13px}

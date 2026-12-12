@@ -33,7 +33,8 @@ const state = {
   courseTo: iso(addDays(new Date(), 13)),
   editRecipe: null,
   editStock: null,
-  showAdd: false,     // panneau « Choisir des repas » ouvert
+  showAdd: false,
+  filleDay: null,     // jour ouvert dans le Planning     // panneau « Choisir des repas » ouvert
   openRecipe: null,   // id de la fiche recette ouverte
 };
 
@@ -440,13 +441,14 @@ function viewFillesCal() {
   let cells = ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"].map(x => `<div class="cal-h">${x}</div>`).join("");
   for (let d = new Date(first); d <= last || d.getDay() !== 1; d = addDays(d, 1)) {
     const k = iso(d), dv = state.days[k] || {}, out = d.getMonth() !== mo;
-    cells += `<div class="cal-d${out ? " out" : ""}"><b>${d.getDate()}</b><i class="band ${cls(dv.fille_midi)}" title="Midi"></i><i class="band ${cls(dv.fille_soir)}" title="Soir"></i></div>`;
+    cells += `<button class="cal-d${out ? " out" : ""}${state.filleDay === k ? " picked" : ""}" data-act="pick-day" data-k="${k}"><b>${d.getDate()}</b><i class="band ${cls(dv.fille_midi)}" title="Midi"></i><i class="band ${cls(dv.fille_soir)}" title="Soir"></i></button>`;
   }
   const legend = `<div class="legend-l"><span class="tile none mini">Personne</span><span class="tile f1 mini">${esc(filleName("1"))}</span><span class="tile f2 mini">${esc(filleName("2"))}</span><span class="tile f12 mini">Les deux</span></div>`;
   return `<div class="bar"><button data-act="fprev">←</button><b>${MONTHS[mo]} ${y}</b><button data-act="fnext">→</button></div>
     ${legend}
     <p class="sub">Haut de la case : midi. Bas de la case : soir. Pour modifier un jour, utilise Semaine ou une période ci-dessous.</p>
     <div class="cal">${cells}</div>
+    ${state.filleDay ? `<div class="card pick-panel"><b>${new Date(state.filleDay + "T00:00").getDate()} ${MONTHS[new Date(state.filleDay + "T00:00").getMonth()]}</b><div class="pick-boxes">${presBoxes(state.filleDay)}</div><button data-act="close-day">Fermer</button></div>` : ""}
     <div class="card" style="margin-top:14px"><h2>Remplir une période</h2>
       <form data-form="fille-range" class="bar">
         <input type="date" name="from" required><input type="date" name="to" required>
@@ -642,6 +644,8 @@ function onClick(e) {
   const b = e.target.closest("[data-act]");
   if (!b) return;
   const a = b.dataset.act;
+  if (a === "pick-day") { state.filleDay = state.filleDay === b.dataset.k ? null : b.dataset.k; return render(); }
+  if (a === "close-day") { state.filleDay = null; return render(); }
   if (a === "toggle-add") { state.showAdd = !state.showAdd; return render(); }
   if (a === "prev") { state.weekStart = addDays(state.weekStart, -7); render(); }
   if (a === "next") { state.weekStart = addDays(state.weekStart, 7); render(); }

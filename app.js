@@ -35,8 +35,10 @@ const state = {
   editStock: null,
   showAdd: false,
   filleDay: null,
-  tirage: null,       // repas tiré au sort     // jour ouvert dans le Planning     // panneau « Choisir des repas » ouvert
-  openRecipe: null,   // id de la fiche recette ouverte
+  tirage: null,
+  openRecipe: null,
+  tagFilter: null,    // tag actif pour filtrer les recettes
+  showHistory: false, // afficher l'historique des semaines passées
 };
 
 // ---------- Stockage ----------
@@ -100,7 +102,7 @@ const filleLabel = f => f === "12" ? filleName("1") + " & " + filleName("2") : f
 
 async function writeRecipe(rec) {
   if (!SHARED) { state.recipes = state.recipes.filter(r => r.id !== rec.id).concat(rec); return persistLocal(); }
-  const { error } = await sb.from("recipes").upsert({ id: rec.id, name: rec.name, ingredients: rec.ingredients, photo: rec.photo || null, servings: rec.servings || 4 });
+  const { error } = await sb.from("recipes").upsert({ id: rec.id, name: rec.name, ingredients: rec.ingredients, photo: rec.photo || null, servings: rec.servings || 4, tags: rec.tags || [], rating: rec.rating ?? null });
   if (error) throw error;
 }
 
@@ -250,7 +252,11 @@ function shoppingList(from, to) {
 
 // ---------- Affichage ----------
 function render() {
-  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === state.tab));
+  const lowCount = state.stock.filter(x => x.min_qty > 0 && Number(x.qty || 0) < Number(x.min_qty)).length;
+  document.querySelectorAll("#tabs button").forEach(b => {
+    b.classList.toggle("on", b.dataset.tab === state.tab);
+    if (b.dataset.tab === "courses") b.innerHTML = "Courses" + (lowCount ? ` <span class="badge">${lowCount}</span>` : "");
+  });
   const views = { semaine: viewWeek, filles: viewFilles, recettes: viewRecipes, stock: viewStock, courses: viewCourses };
   $("#view").innerHTML = views[state.tab]() + (state.openRecipe ? recipeModal() : "");
 }
@@ -349,6 +355,19 @@ function recLink(rec) {
   return rec ? `<button class="link" data-act="open-recipe" data-id="${rec.id}">${esc(rec.name)}</button>` : "<b>Recette supprimée</b>";
 }
 
+
+// Étoiles de notation d'une recette (1-5).
+function starsHtml(rating, recId, editable = false) {
+  return [1, 2, 3, 4, 5].map(n =>
+    `<button class="star${(rating || 0) >= n ? " on" : ""}" data-act="rate" data-id="${recId}" data-n="${n}"${editable ? "" : " disabled"} title="${n} étoile${n > 1 ? "s" : ""}">★</button>`
+  ).join("");
+}
+
+// Chips de tags d'une recette.
+function tagsHtml(tags) {
+  return (tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join("");
+}
+
 // Fiche recette : ingrédients, avec accès à la modification.
 function recipeModal() {
   const rec = state.recipes.find(r => r.id === state.openRecipe);
@@ -358,7 +377,9 @@ function recipeModal() {
     : `<p class="sub">Pas encore d'ingrédients.</p>`;
   return `<div class="modal-bg"><div class="modal" role="dialog">
     ${rec.photo ? `<img class="photo" src="${rec.photo}" alt="">` : ""}
-    <h2>${esc(rec.name)}</h2>${list}
+    <h2>${esc(rec.name)}</h2>
+    <div class="modal-meta">${starsHtml(rec.rating, rec.id, true)}${tagsHtml(rec.tags)}<span class="sub">${lastMadeLabel(rec.id)}</span></div>
+    ${list}
     <div class="bar"><button class="primary" data-act="edit-from-modal" data-id="${rec.id}">Modifier</button><button data-act="close-recipe">Fermer</button></div>
   </div></div>`;
 }
@@ -389,6 +410,49 @@ function slotBoxes(p) {
 }
 function slotSelect(p) {
   return `<select class="pslot" data-pslot="${p.id}"><option value="">midi ou soir ?</option><option value="midi"${p.slot === "midi" ? " selected" : ""}>Midi</option><option value="soir"${p.slot === "soir" ? " selected" : ""}>Soir</option></select>`;
+}
+
+
+// Bannière « ce soir » : repas prévu aujourd'hui au soir, avec ingrédients à sortir.
+function bannerCeSoir() {
+  const today = iso(new Date());
+  const soirMeals = state.planned.filter(p => p.day === today && (!p.slot || p.slot === "soir"));
+  const midiMeals = state.planned.filter(p => p.day === today && p.slot === "midi");
+  if (!soirMeals.length && !midiMeals.length) return "";
+  const mealBlock = (meals, label) => meals.map(p => {
+    const rec = state.recipes.find(r => r.id === p.recipe_id);
+    const ings = (rec && rec.ingredients || []).map(i => esc(i.name)).join(", ");
+    return `<div class="cesoir-meal"><b>${esc(rec ? rec.name : p.label || "Repas")}</b> · ${peopleOf(p)} pers.${ings ? `<span class="sub"> — ${ings}</span>` : ""}</div>`;
+  }).join("");
+  return `<div class="card cesoir">
+    <b>🍽️ Aujourd'hui</b>
+    ${midiMeals.length ? `<div class="cesoir-slot"><span class="cesoir-label">Midi :</span>${mealBlock(midiMeals, "midi")}</div>` : ""}
+    ${soirMeals.length ? `<div class="cesoir-slot"><span class="cesoir-label">Soir :</span>${mealBlock(soirMeals, "soir")}</div>` : ""}
+  </div>`;
+}
+
+// Section historique : 3 semaines passées, compactes.
+function historySection() {
+  const today = iso(new Date());
+  const weeks = [];
+  for (let w = 1; w <= 3; w++) {
+    const ws = addDays(state.weekStart, -7 * w);
+    const we = addDays(ws, 6);
+    const wsIso = iso(ws), weIso = iso(we);
+    const meals = state.planned.filter(p => p.day && p.day >= wsIso && p.day <= weIso).sort((a, b) => a.day < b.day ? -1 : 1);
+    if (meals.length) weeks.push({ ws, we, wsIso, weIso, meals });
+  }
+  if (!weeks.length) return "";
+  const rows = weeks.map(({ ws, we, meals }) =>
+    `<div class="hist-week"><div class="hist-title">Du ${fr(ws)} au ${fr(we)}</div><div class="hist-meals">${
+      meals.map(p => {
+        const rec = state.recipes.find(r => r.id === p.recipe_id);
+        const d = new Date(p.day + "T00:00");
+        return `<span class="hist-item"><span class="hist-day">${DAYS[d.getDay()].slice(0, 3)}</span> ${esc(rec ? rec.name : p.label || "Repas")}</span>`;
+      }).join("")
+    }</div></div>`
+  ).join("");
+  return `<details class="card hist-box"${state.showHistory ? " open" : ""}><summary data-act="toggle-history"><b>Semaines passées</b> (${weeks.reduce((a, w) => a + w.meals.length, 0)} repas)</summary>${rows}</details>`;
 }
 
 function viewWeek() {
@@ -426,7 +490,7 @@ function viewWeek() {
     const rec = state.recipes.find(r => r.id === p.recipe_id), d = new Date(p.day + "T00:00");
     return `<div class="row planned-item">${mealName(p)}<span class="sub">${peopleOf(p)} pers.</span><button data-act="unplace" data-id="${p.id}">Annuler</button><div class="sub ing">${ingLine(rec)}</div></div>`;
   };
-  return `<div class="bar"><button data-act="prev">←</button><b>Du ${fr(start)} au ${fr(end)}</b><button data-act="next">→</button><button data-act="today">Aujourd’hui</button></div>
+  return `${bannerCeSoir()}<div class="bar"><button data-act="prev">←</button><b>Du ${fr(start)} au ${fr(end)}</b><button data-act="next">→</button><button data-act="today">Aujourd’hui</button></div>
     <div class="card choisir"><h2>Choisir des repas (${unplaced.length} sans jour) <button data-act="tirage">🎲 Tirer au sort</button></h2>
       ${state.tirage && unplaced.some(p => p.id === state.tirage) ? (() => { const tp = unplaced.find(p => p.id === state.tirage), tr = state.recipes.find(r => r.id === tp.recipe_id); return `<div class="tirage"><span>Aujourd'hui : <b>${esc(tr ? tr.name : tp.label || "Repas")}</b></span><button class="primary" data-act="tirage-place" data-slot="midi">Midi</button><button class="primary" data-act="tirage-place" data-slot="soir">Soir</button><button data-act="tirage">Relancer</button><button data-act="tirage-close">Fermer</button></div>`; })() : ""}
       <div class="drop" data-dropday="" data-dropslot=""><div class="meal-cards">${unplaced.map(p => { const rec = state.recipes.find(r => r.id === p.recipe_id); return `<div class="row planned-item" draggable="true" data-drag="${p.id}">${mealName(p)}
@@ -437,7 +501,8 @@ function viewWeek() {
     <div class="card" style="margin-top:12px"><h2>Repas prévus (${weekRows.length})</h2>
       <div class="day-grid">${dayBlocks}</div></div>
     ${legend}
-    <div class="tiles">${tiles}</div>`;
+    <div class="tiles">${tiles}</div>
+    ${historySection()}`;
 }
 
 // Planning : repas prévus, avec leur jour et le report à la semaine prochaine.
@@ -469,12 +534,14 @@ function viewFillesCal() {
 
 function viewFilles() { return viewFillesCal(); }
 
-// Liste des recettes filtrée par la recherche (nom ou ingrédient).
+// Liste des recettes filtrée par la recherche (nom ou ingrédient) et par tag.
 function recipeListHtml() {
   const q = norm(state.recipeQuery || "");
-  const list = state.recipes.filter(x => !q || norm(x.name).includes(q) || (x.ingredients || []).some(i => norm(i.name).includes(q)));
+  let list = state.recipes.filter(x => !q || norm(x.name).includes(q) || (x.ingredients || []).some(i => norm(i.name).includes(q)));
+  if (state.tagFilter) list = list.filter(x => (x.tags || []).some(t => norm(t) === norm(state.tagFilter)));
   return list.map(x => `<div class="card"><div class="row">${x.photo ? `<img class="thumb" src="${x.photo}" alt="">` : ""}${recLink(x)}<span class="sub ing">${ingLine(x)}</span>
-        <button data-act="edit-recipe" data-id="${x.id}">Modifier</button><button data-act="del-recipe" data-id="${x.id}">Supprimer</button></div></div>`).join("") || '<div class="sub">Aucune recette trouvée.</div>';
+        <button data-act="edit-recipe" data-id="${x.id}">Modifier</button><button data-act="del-recipe" data-id="${x.id}">Supprimer</button></div>
+        <div class="rec-meta">${starsHtml(x.rating, x.id, true)}${tagsHtml(x.tags)}</div></div>`).join("") || '<div class="sub">Aucune recette trouvée.</div>';
 }
 
 const DEFAULT_UNITS = "g,kg,ml,cl,l,pièce,paquet,pot,boîte,tranche,sachet,c. à soupe,c. à café,gousse,botte";
@@ -489,7 +556,10 @@ function viewRecipes() {
     state.draftIngs = cur ? (cur.ingredients || []).map(i => ({ name: i.name, qty: i.qty || "", unit: i.unit || "" })) : [];
     if (!state.draftIngs.length) state.draftIngs = [{ name: "", qty: "", unit: "" }];
   }
-  const r = state.recipes.find(x => x.id === state.editRecipe) || { name: "" };
+  const r = state.recipes.find(x => x.id === state.editRecipe) || { name: "", tags: [], rating: null };
+  // Nuage de tags existants
+  const allTags = [...new Set(state.recipes.flatMap(x => x.tags || []))].sort((a, b) => a.localeCompare(b, "fr"));
+  const tagCloud = allTags.length ? `<div class="tag-cloud">${allTags.map(t => `<button class="tag${state.tagFilter === t ? " on" : ""}" data-act="tag-filter" data-tag="${esc(t)}">${esc(t)}</button>`).join("")}${state.tagFilter ? '<button class="tag reset" data-act="tag-filter" data-tag="">✕ Tout</button>' : ""}</div>` : "";
   const stockList = [...new Set(state.stock.map(x => x.name))].map(n => `<option value="${esc(n)}"></option>`).join("");
   const rows = state.draftIngs.map((i, idx) => `<div class="row ingrow">
       <input name="ing_name" list="stocklist" value="${esc(i.name)}" placeholder="Ingrédient (tape pour filtrer)" autocomplete="off">
@@ -499,11 +569,14 @@ function viewRecipes() {
   return `<div class="two">
     <div><h2>Recettes (${state.recipes.length})</h2>
       <input class="rq" data-rq placeholder="Rechercher une recette ou un ingrédient…" value="${esc(state.recipeQuery || "")}">
+      ${tagCloud}
       <div id="rlist">${recipeListHtml()}</div>
     </div>
     <form data-form="recipe" class="card">
       <h2>${state.editRecipe ? "Modifier la recette" : "Nouvelle recette"}</h2>
       <input name="name" placeholder="Nom du plat" value="${esc(state.draftName ?? r.name)}" required>
+      <input name="tags" placeholder="Tags : végé, rapide, enfants… (virgules)" value="${esc((r.tags || []).join(", "))}">
+      <div class="bar" style="gap:4px"><span class="sub">Note :</span>${starsHtml(r.rating, r.id ?? "", false)}<span class="sub">(ouvre la fiche pour noter)</span></div>
       <label>Pour combien de personnes (les quantités sont données pour ce nombre)</label>
       <input name="servings" type="number" min="1" step="1" value="${state.draftServings ?? r.servings ?? 4}">
       <div class="row"><input type="file" name="photo" accept="image/*" style="width:auto">${r.photo ? `<img class="thumb" src="${r.photo}" alt="">` : ""}</div>
@@ -539,6 +612,7 @@ function stockListHtml() {
         <input class="qty" type="number" step="any" min="0" value="${Number(x.qty) || 0}" data-stock="${x.id}">
         <select class="unit" data-sunit="${x.id}"><option value="">—</option>${[...new Set([...units, x.unit].filter(Boolean))].map(u => `<option value="${esc(u)}"${u === x.unit ? " selected" : ""}>${esc(u)}</option>`).join("")}</select>
         <button data-act="del-stock" data-id="${x.id}">Retirer</button>
+        <input class="qty min-qty" type="number" step="any" min="0" value="${x.min_qty ?? ""}" placeholder="Min" data-minqty="${x.id}" title="Seuil d'alerte (vide = pas d'alerte)">
         <span class="sub ing">Utilisé dans : ${esc(usedIn(x)) || "aucune recette"}</span></div>`).join("") || '<div class="sub">Aucun produit trouvé.</div>';
 }
 
@@ -558,13 +632,15 @@ function viewStock() {
 }
 
 function viewCourses() {
+  const lowStock = state.stock.filter(x => x.min_qty > 0 && Number(x.qty || 0) < Number(x.min_qty));
+  const lowSection = lowStock.length ? `<div class="card low-stock"><b>⚠️ Stock bas (${lowStock.length})</b><div class="low-list">${lowStock.map(x => `<span>${esc(x.name)} : ${fmt(x.qty)} / min ${fmt(x.min_qty)} ${esc(x.unit || "")}</span>`).join("")}</div></div>` : "";
   const list = shoppingList(state.courseFrom, state.courseTo).filter(i => i.toBuy > 0);
   const coches = [];
   const rows = list.map(i => {
     const key = norm(i.name) + "|" + norm(i.unit), c = coches.includes(key);
     return `<tr class="${c ? "done" : ""}"><td><label><input type="checkbox" data-check="${esc(key)}"${c ? " checked" : ""}> ${esc(i.name)}${i.estime ? ' <span class="sub">(1 par défaut)</span>' : ""}</label></td><td>${fmt(i.qty)} ${esc(i.unit)}</td><td>${fmt(i.inStock)} ${esc(i.unit)}</td><td><b>${fmt(i.toBuy)} ${esc(i.unit)}</b></td></tr>`;
   }).join("");
-  return `<div class="bar"><label>Du <input type="date" data-course="courseFrom" value="${state.courseFrom}"></label>
+  return `${lowSection}<div class="bar"><label>Du <input type="date" data-course="courseFrom" value="${state.courseFrom}"></label>
       <label>au <input type="date" data-course="courseTo" value="${state.courseTo}"></label>
       <button data-act="print">Imprimer</button></div>
     ${list.length ? `<table><thead><tr><th>Ingrédient</th><th>Besoin</th><th>En stock</th><th>À acheter</th></tr></thead><tbody>${rows}</tbody></table>`
@@ -630,6 +706,11 @@ function onChange(e) {
     const item = state.stock.find(s => s.id === t.dataset.stock);
     if (!item) return;
     return run(async () => { item.qty = Number(t.value) || 0; await writeStock(item); render(); }, "Stock mis à jour");
+  }
+  if (t.dataset.minqty) {
+    const item = state.stock.find(s => s.id === t.dataset.minqty);
+    if (!item) return;
+    return run(async () => { item.min_qty = t.value !== "" ? Number(t.value) : null; await writeStock(item); render(); }, "Seuil enregistré");
   }
   if (t.dataset.course) {
     state[t.dataset.course === "courseFrom" ? "courseFrom" : "courseTo"] = t.value;
@@ -700,6 +781,12 @@ function onClick(e) {
   if (a === "ing-add") { readDraft(); state.draftIngs.push({ name: "", qty: "", unit: "" }); return render(); }
   if (a === "ing-del") { readDraft(); state.draftIngs.splice(Number(b.dataset.i), 1); if (!state.draftIngs.length) state.draftIngs.push({ name: "", qty: "", unit: "" }); return render(); }
   if (a === "unplace") run(() => movePlanned(b.dataset.id, "").then(render), "Repas remis à choisir");
+  if (a === "rate") {
+    const rec = state.recipes.find(r => r.id === b.dataset.id);
+    if (rec) { const n = Number(b.dataset.n); rec.rating = rec.rating === n ? null : n; run(() => writeRecipe(rec).then(render), "Note enregistrée"); }
+  }
+  if (a === "tag-filter") { state.tagFilter = b.dataset.tag || null; return render(); }
+  if (a === "toggle-history") { state.showHistory = !state.showHistory; return render(); }
   if (a === "next-week") {
     const p = state.planned.find(x => x.id === b.dataset.id);
     if (p && p.day) run(() => movePlanned(p.id, iso(addDays(new Date(p.day + "T00:00"), 7))).then(render), "Reporté à la semaine prochaine");
@@ -713,7 +800,10 @@ function onSubmit(e) {
     const names = fd.getAll("ing_name"), qs = fd.getAll("ing_qty"), us = fd.getAll("ing_unit");
     const ingredients = names.map((n, i) => ({ name: String(n).trim(), qty: parseFloat(String(qs[i] || "").replace(",", ".")) || 0, unit: String(us[i] || "").trim() }))
       .filter(x => x.name).filter((x, i, arr) => arr.findIndex(y => norm(y.name) === norm(x.name)) === i);
-    const rec = { id: state.editRecipe || uid(), name: String(fd.get("name")).trim(), ingredients, servings: Math.max(1, parseInt(fd.get("servings")) || 4) };
+    const tagStr = String(fd.get("tags") || "").trim();
+    const tags = tagStr ? tagStr.split(",").map(t => t.trim()).filter(Boolean) : [];
+    const existing = state.recipes.find(x => x.id === state.editRecipe);
+    const rec = { id: state.editRecipe || uid(), name: String(fd.get("name")).trim(), ingredients, servings: Math.max(1, parseInt(fd.get("servings")) || 4), tags, rating: existing ? existing.rating ?? null : null };
     run(async () => {
       const file = fd.get("photo");
       rec.photo = file && file.size ? await shrinkImage(file) : ((state.recipes.find(x => x.id === rec.id) || {}).photo || null);

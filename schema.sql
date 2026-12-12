@@ -58,3 +58,19 @@ insert into settings(key, value) values ('fille1', 'Fille 1'), ('fille2', 'Fille
 
 alter table days add column if not exists fille_midi text not null default '';
 alter table days add column if not exists fille_soir text not null default '';
+
+-- Nouvelles colonnes : tags, rating, min_qty (seuil d'alerte stock)
+alter table recipes add column if not exists tags text[] not null default '{}';
+alter table recipes add column if not exists rating smallint;
+alter table stock add column if not exists min_qty numeric;
+
+-- Colonnes planned_meals ajoutées progressivement (si absentes)
+alter table planned_meals add column if not exists day date;
+alter table planned_meals add column if not exists label text not null default '';
+alter table planned_meals add column if not exists consumed boolean not null default false;
+alter table planned_meals add column if not exists people smallint;
+alter table planned_meals add column if not exists slot text not null default '';
+
+-- Colonnes recipes ajoutées progressivement (si absentes)
+alter table recipes add column if not exists photo text;
+alter table recipes add column if not exists servings smallint not null default 4;

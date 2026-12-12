@@ -278,7 +278,7 @@ function shrinkImage(file) {
 }
 
 // Facteur d'échelle : quantités de la recette ramenées au nombre de personnes réglé.
-function factorOf(rec) { return (Number(state.settings.personnes) || 4) / (Number(rec.servings) || 4); }
+function factorOf(rec) { return (Number(state.settings.personnes) || 3) / (Number(rec.servings) || 4); }
 
 // Ingrédients d'une recette, sur une ligne.
 function ingLine(rec) {
@@ -432,7 +432,7 @@ function viewRecipes() {
         ${state.editRecipe ? '<button type="button" data-act="del-recipe" data-id="' + state.editRecipe + '">Supprimer</button>' : ""}</div>
     </form>
     <details class="card units-box" style="grid-column:1/-1"><summary class="sub">Réglages : personnes pour les courses, mes unités</summary>
-      <label>Nombre de personnes (courses et stock)</label><input type="number" min="1" data-personnes value="${state.settings.personnes ?? 4}">
+      <label>Nombre de personnes (courses et stock)</label><input type="number" min="1" data-personnes value="${state.settings.personnes ?? 3}">
       <input data-units value="${esc(state.settings.units ?? DEFAULT_UNITS)}"></details></div>`;
 }
 
@@ -511,7 +511,7 @@ document.addEventListener("input", e => {
 function onChange(e) {
   const t = e.target;
   if (t.dataset.personnes !== undefined) {
-    return run(() => writeSetting("personnes", String(Math.max(1, parseInt(t.value) || 4))).then(render), "Nombre de personnes enregistré");
+    return run(() => writeSetting("personnes", String(Math.max(1, parseInt(t.value) || 3))).then(render), "Nombre de personnes enregistré");
   }
   if (t.dataset.units !== undefined) {
     readDraft();

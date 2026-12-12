@@ -319,6 +319,13 @@ function recipeModal() {
   </div></div>`;
 }
 
+// Cases à cocher : une ligne par fille, Midi et Soir.
+function presBoxes(k) {
+  const dv = state.days[k] || {};
+  const has = (slot, g) => { const v = dv["fille_" + slot] || ""; return v === "12" || v === g; };
+  return [1, 2].map(g => `<div class="pres-row"><span>${esc(filleName(String(g)))}</span><label><input type="checkbox" data-day="${k}" data-girl="${g}" data-slot="midi"${has("midi", String(g)) ? " checked" : ""}> Midi</label><label><input type="checkbox" data-day="${k}" data-girl="${g}" data-slot="soir"${has("soir", String(g)) ? " checked" : ""}> Soir</label></div>`).join("");
+}
+
 // Présence pour le midi ou le soir d'un repas prévu.
 function slotHint(p) {
   if (!p.day) return "";
@@ -339,7 +346,7 @@ function viewWeek() {
     const txt = w.length === 0 ? "Personne" : w.length === 2 ? "Les deux" : filleName(w[0]);
     const dv = state.days[k] || {};
     const sel = (slot, cur) => `<select class="fsel" data-day="${k}" data-fslot="${slot}" title="${slot === "fille_midi" ? "Midi" : "Soir"}"><option value="">—</option><option value="1"${cur === "1" ? " selected" : ""}>${esc(filleName("1"))}</option><option value="2"${cur === "2" ? " selected" : ""}>${esc(filleName("2"))}</option><option value="12"${cur === "12" ? " selected" : ""}>les deux</option></select>`;
-    return `<div class="tile ${cls}"><b>${DAYS[d.getDay()]} ${d.getDate()}</b><small>${esc(txt)}</small>${sel("fille_midi", dv.fille_midi)}${sel("fille_soir", dv.fille_soir)}</div>`;
+    return `<div class="tile ${cls}"><b>${DAYS[d.getDay()]} ${d.getDate()}</b>${presBoxes(k)}</div>`;
   }).join("");
   const legend = `<div class="legend-l"><span class="tile none mini">Personne</span><span class="tile f1 mini">${esc(filleName("1"))}</span><span class="tile f2 mini">${esc(filleName("2"))}</span><span class="tile f12 mini">Les deux</span></div>`;
   const sIso = iso(start), eIso = iso(end);
@@ -359,7 +366,7 @@ function viewWeek() {
       if (!r.length) return "";
       return `<div class="slot-head">${label}${slot ? " · " + esc(presenceSlot(k, slot)) : ""}</div>${r.map(mealLine).join("")}`;
     }).join("");
-    return `<div class="day-card"><div class="dh"><b>${DAYS[d.getDay()]} ${d.getDate()}</b><span class="sub">${esc(presenceHint(k))}</span></div>${blocks}</div>`;
+    return `<div class="day-card"><div class="dh"><b>${DAYS[d.getDay()]} ${d.getDate()}</b></div>${blocks}</div>`;
   }).join("");
   const unplaced = state.planned.filter(p => !p.day);
   const row = p => {
@@ -395,8 +402,7 @@ function viewFillesCal() {
       <option value="2"${cur === "2" ? " selected" : ""}>${esc(filleName("2"))}</option>
       <option value="12"${cur === "12" ? " selected" : ""}>les deux</option></select>`;
     cells += `<div class="cal-d${out ? " out" : ""}"><b>${d.getDate()}</b>
-      <label>Midi${sel("fille_midi", dv.fille_midi)}</label>
-      <label>Soir${sel("fille_soir", dv.fille_soir)}</label></div>`;
+      ${presBoxes(k)}</div>`;
   }
   const opt = v => `<option value="${v}">${v ? esc(filleName(v)) : "Aucune"}</option>`;
   return `<div class="bar"><button data-act="fprev">←</button><b>${MONTHS[mo]} ${y}</b><button data-act="fnext">→</button>
@@ -555,6 +561,14 @@ function onChange(e) {
   if (t.dataset.ppl !== undefined) return run(() => setPeople(t.dataset.ppl, t.value).then(render), "Personnes enregistré");
   if (t.dataset.pslot) return run(() => setSlot(t.dataset.pslot, t.value).then(render), "Créneau enregistré");
   if (t.dataset.pday) return run(() => movePlanned(t.dataset.pday, t.value).then(render), "Repas déplacé");
+  if (t.dataset.girl) {
+    const k = t.dataset.day, key = "fille_" + t.dataset.slot, g = t.dataset.girl;
+    const cur = (state.days[k] || {})[key] || "", set = new Set(cur === "12" ? ["1", "2"] : cur ? [cur] : []);
+    if (t.checked) set.add(g); else set.delete(g);
+    const v = set.size === 2 ? "12" : set.size === 1 ? [...set][0] : "";
+    state.days[k] = { ...(state.days[k] || {}), [key]: v };
+    return run(() => writeDay(k).then(() => render()), "Enregistré");
+  }
   if (t.dataset.fslot) {
     const k = t.dataset.day;
     state.days[k] = { ...(state.days[k] || {}), [t.dataset.fslot]: t.value };

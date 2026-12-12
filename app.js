@@ -262,7 +262,8 @@ function viewFilles() {
     <div class="two" style="margin-top:14px">
       <form data-form="fille-range" class="card"><h2>Remplir une période</h2>
         <div class="row"><input type="date" name="from" required><input type="date" name="to" required></div>
-        <select name="fille">${opt("1")}${opt("2")}${[["12", filleName("1") + " & " + filleName("2")]].map(([v,l]) => `<option value="${v}">${esc(l)}</option>`).join("")}${opt("")}</select>
+        <label>Midi</label><select name="fm"><option value="">aucune</option><option value="1">${esc(filleName("1"))}</option><option value="2">${esc(filleName("2"))}</option><option value="12">les deux</option></select>
+        <label>Soir</label><select name="fs"><option value="">aucune</option><option value="1">${esc(filleName("1"))}</option><option value="2">${esc(filleName("2"))}</option><option value="12">les deux</option></select>
         <div class="bar"><button class="primary" type="submit">Appliquer</button></div></form>
       <form data-form="fille-names" class="card"><h2>Prénoms</h2>
         <input name="fille1" value="${esc(state.settings.fille1)}" placeholder="Fille 1">
@@ -403,10 +404,10 @@ function onSubmit(e) {
     run(async () => { await writeRecipe(rec); state.editRecipe = rec.id; await refresh(); }, "Recette enregistrée");
   }
   if (f.dataset.form === "fille-range") {
-    const from = fd.get("from"), to = fd.get("to"), v = fd.get("fille");
+    const from = fd.get("from"), to = fd.get("to"), fm = fd.get("fm") || "", fs = fd.get("fs") || "";
     if (!from || !to || from > to) return toast("Période invalide.");
     const keys = dayRange(from, to);
-    keys.forEach(k => { state.days[k] = { ...(state.days[k] || {}), fille: v }; });
+    keys.forEach(k => { state.days[k] = { ...(state.days[k] || {}), fille_midi: fm, fille_soir: fs }; });
     run(async () => { await writeDays(keys); render(); }, `${keys.length} jours enregistrés`);
   }
   if (f.dataset.form === "fille-names") {

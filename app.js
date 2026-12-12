@@ -448,7 +448,7 @@ function viewStock() {
     <form data-form="stock" class="card">
       <h2>Ajouter au stock</h2>
       <input name="name" placeholder="Produit" value="${esc(s.name)}" required>
-      <div class="row"><input name="qty" type="number" step="any" min="0" placeholder="Quantité" value="${s.qty}"><input name="unit" placeholder="Unité (g, pot, paquet…)" value="${esc(s.unit)}"></div>
+      <div class="row"><input name="qty" type="number" step="any" min="0" placeholder="Quantité" value="${s.qty}"><select name="unit"><option value="">—</option>${[...new Set([...unitList(), s.unit].filter(Boolean))].map(u => `<option value="${esc(u)}"${u === s.unit ? " selected" : ""}>${esc(u)}</option>`).join("")}</select></div>
       <div class="bar"><button class="primary" type="submit">Enregistrer</button></div>
     </form></div>`;
 }

@@ -565,21 +565,33 @@ img.photo { width: 100%; max-height: 220px; object-fit: cover; border-radius: va
 .hist-item { font-size: 12px; background: var(--bg); border-radius: var(--radius-sm); padding: 2px 7px }
 .hist-day { font-weight: 700; opacity: .6 }
 
-/* --- Stock cards --- */
-.cat-group { margin-bottom: 10px }
-.cat-title { cursor: pointer; font-weight: 700; font-size: 13px; padding: 6px 0; list-style: none; user-select: none; color: var(--accent) }
+/* --- Stock — accordéons par catégorie --- */
+.cat-group { margin-bottom: 8px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden }
+.cat-title { cursor: pointer; font-weight: 700; font-size: 13px; padding: 8px 12px; list-style: none; user-select: none; color: var(--accent); background: var(--card); display: flex; align-items: center; gap: 6px }
 .cat-title::-webkit-details-marker { display: none }
-.stock-card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 8px 12px; margin-bottom: 6px; display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow: hidden }
-.stock-row1 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0 }
-.stock-row1 .sname { flex: 1; min-width: 100px; max-width: 100%; font-weight: 600 }
-.stock-row1 .qty { width: 65px; flex: none }
-.stock-row1 .unit { width: 75px; flex: none }
-.stock-row1 button { flex: none; padding: 4px 8px }
-.stock-row2 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0 }
-.stock-row2 .scat { flex: 1; min-width: 80px; font-size: 12px; color: var(--muted) }
+.cat-title .sub { font-weight: 400; color: var(--muted); font-size: 12px }
+.cat-badge { margin-left: auto; background: #e74c3c; color: #fff; border-radius: 10px; font-size: 11px; padding: 1px 7px; font-weight: 600 }
+.stock-table { width: 100%; border-collapse: collapse; font-size: 13px }
+.stock-table th { text-align: left; font-size: 11px; color: var(--muted); font-weight: 500; padding: 4px 6px; border-bottom: 1px solid var(--line); background: var(--bg) }
+.stock-table td { padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: middle }
+.stock-table tr:last-child td { border-bottom: none }
+.stock-table tr:hover td { background: rgba(0,0,0,.025) }
+.sc-name { width: 42%; min-width: 110px }
+.sc-qty { width: 22%; white-space: nowrap }
+.sc-min { width: 12% }
+.sc-cat { width: 20% }
+.stock-bar { height: 3px; background: var(--line); border-radius: 2px; margin-top: 3px; width: 100%; max-width: 90px }
+.stock-bar-fill { height: 100%; border-radius: 2px; background: #27ae60 }
+.stock-bar-fill.low { background: #e74c3c }
+.inline-edit { border: none; background: transparent; font-size: 13px; width: 100%; padding: 1px 2px; outline: none; color: inherit }
+.inline-edit:focus { background: var(--card); border-radius: 3px; box-shadow: 0 0 0 1px var(--accent) }
 .min-label { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; flex: none }
-.min-qty { width: 55px !important; font-size: 12px }
-.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; margin-right: 2px }
+.min-qty { width: 50px; font-size: 12px; padding: 2px 4px }
+.unit-sm { font-size: 12px; padding: 2px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); max-width: 58px }
+.cat-sel { font-size: 11px; padding: 2px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); width: 100%; max-width: 120px }
+.icon-btn { background: none; border: none; cursor: pointer; padding: 2px 4px; font-size: 14px; opacity: .55 }
+.icon-btn:hover { opacity: 1 }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; margin-right: 3px; vertical-align: middle }
 .dot-red { background: #e74c3c }
 .dot-green { background: #27ae60 }
 .dot-gray { background: var(--line) }

@@ -613,30 +613,31 @@ function stockListHtml() {
   const list = state.stock.filter(x => !q || norm(x.name).includes(q));
   const units = unitList();
   if (!list.length) return '<div class="sub">Aucun produit trouvé.</div>';
-  const cardHtml = x => {
-    const hasMin = Number(x.min_qty) > 0, qty = Number(x.qty || 0);
-    const low = hasMin && qty < Number(x.min_qty);
-    const dot = `<span class="dot ${hasMin ? (low ? "dot-red" : "dot-green") : "dot-gray"}"></span>`;
-    return `<div class="stock-card">
-      <div class="stock-row1">
-        ${dot}<input class="sname" value="${esc(x.name)}" data-sname="${x.id}">
-        <input class="qty" type="number" step="any" min="0" value="${qty}" data-stock="${x.id}">
-        <select class="unit" data-sunit="${x.id}"><option value="">—</option>${[...new Set([...units, x.unit].filter(Boolean))].map(u => `<option value="${esc(u)}"${u === x.unit ? " selected" : ""}>${esc(u)}</option>`).join("")}</select>
-        <button data-act="del-stock" data-id="${x.id}" title="Retirer">✕</button>
-      </div>
-      <div class="stock-row2">
-        <input class="scat" value="${esc(x.category || "")}" placeholder="Catégorie" data-scat="${x.id}" title="Catégorie">
-        <label class="min-label sub">Min <input class="min-qty" type="number" step="any" min="0" value="${x.min_qty ?? ""}" placeholder="—" data-minqty="${x.id}"></label>
-      </div>
-    </div>`;
-  };
-  // Regrouper par catégorie
+  const knownCats = [...new Set(state.stock.map(x => x.category || "").filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr"));
   const groups = {};
   for (const x of list) { const c = x.category || ""; (groups[c] = groups[c] || []).push(x); }
   const cats = Object.keys(groups).sort((a, b) => !a ? 1 : !b ? -1 : a.localeCompare(b, "fr"));
-  return cats.map(cat =>
-    `<details class="cat-group" open><summary class="cat-title">${cat ? esc(cat) : "Sans catégorie"} <span class="sub">(${groups[cat].length})</span></summary>${groups[cat].map(cardHtml).join("")}</details>`
-  ).join("");
+  const rowHtml = x => {
+    const hasMin = Number(x.min_qty) > 0, qty = Number(x.qty || 0);
+    const low = hasMin && qty < Number(x.min_qty);
+    const pct = hasMin ? Math.min(100, Math.round(qty / Number(x.min_qty) * 100)) : null;
+    const dot = `<span class="dot ${hasMin ? (low ? "dot-red" : "dot-green") : "dot-gray"}"></span>`;
+    const bar = pct !== null ? `<div class="stock-bar"><div class="stock-bar-fill${low ? " low" : ""}" style="width:${pct}%"></div></div>` : "";
+    return `<tr>
+      <td class="sc-name">${dot}<input class="sname inline-edit" value="${esc(x.name)}" data-sname="${x.id}">${bar}</td>
+      <td class="sc-qty"><input class="qty" type="number" step="any" min="0" value="${qty}" data-stock="${x.id}"><select class="unit-sm" data-sunit="${x.id}"><option value="">—</option>${[...new Set([...units, x.unit].filter(Boolean))].map(u => `<option value="${esc(u)}"${u === x.unit ? " selected" : ""}>${esc(u)}</option>`).join("")}</select></td>
+      <td class="sc-min"><input class="min-qty" type="number" step="any" min="0" value="${x.min_qty ?? ""}" placeholder="—" data-minqty="${x.id}"></td>
+      <td class="sc-cat"><select class="cat-sel" data-scat="${x.id}"><option value="">Sans catégorie</option>${knownCats.map(c => `<option value="${esc(c)}"${x.category === c ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></td>
+      <td><button class="icon-btn" data-act="del-stock" data-id="${x.id}" title="Retirer">🗑</button></td>
+    </tr>`;
+  };
+  return cats.map(cat => {
+    const items = groups[cat];
+    const lowCount = items.filter(x => Number(x.min_qty) > 0 && Number(x.qty || 0) < Number(x.min_qty)).length;
+    const badge = lowCount ? `<span class="cat-badge">${lowCount} bas</span>` : "";
+    return `<details class="cat-group" open><summary class="cat-title">${cat ? esc(cat) : "Sans catégorie"} <span class="sub">(${items.length})</span>${badge}</summary>
+      <table class="stock-table"><thead><tr><th>Produit</th><th>Quantité</th><th>Min</th><th>Catégorie</th><th></th></tr></thead><tbody>${items.map(rowHtml).join("")}</tbody></table></details>`;
+  }).join("");
 }
 
 function viewStock() {

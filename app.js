@@ -249,21 +249,6 @@ function viewWeek() {
 }
 
 // Planning : repas prévus, avec leur jour et le report à la semaine prochaine.
-function viewPlanning() {
-  const recOpts = state.recipes.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join("");
-  const list = [...state.planned].sort((a, b) => (a.day || "9999") < (b.day || "9999") ? -1 : 1);
-  const row = p => {
-    const rec = state.recipes.find(r => r.id === p.recipe_id);
-    return `<div class="row planned-item"><b>${esc(rec ? rec.name : "Recette supprimée")}</b>
-      <input type="date" class="pdate" data-pday="${p.id}" value="${p.day || ""}" title="Jour (vide = à placer)">
-      ${p.day ? `<span class="sub">${esc(presenceHint(p.day))}</span><button data-act="next-week" data-id="${p.id}">→ Semaine prochaine</button>` : ""}
-      <button data-act="del-planned" data-id="${p.id}">Retirer</button></div>`;
-  };
-  return `<div class="card planned"><h2>Repas prévus (${state.planned.length})</h2>
-    ${list.map(row).join("") || '<div class="sub">Aucun repas prévu.</div>'}
-    <form data-form="planned" class="row" style="margin-top:8px">${recipeField()}
-      <input type="date" name="day" title="Jour (facultatif)"><button class="primary" type="submit">Ajouter</button></form></div>`;
-}
 
 // Présence des filles : un mois, un clic par jour (aucune → fille 1 → fille 2).
 function viewFillesCal() {
@@ -301,7 +286,7 @@ function viewFillesCal() {
     </div>`;
 }
 
-function viewFilles() { return viewFillesCal() + viewPlanning(); }
+function viewFilles() { return viewFillesCal(); }
 
 function viewRecipes() {
   const r = state.recipes.find(x => x.id === state.editRecipe) || { name: "", ingredients: [] };

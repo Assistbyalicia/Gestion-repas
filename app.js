@@ -642,7 +642,7 @@ function stockListHtml() {
 
 function viewStock() {
   const s = state.stock.find(x => x.id === state.editStock) || { name: "", qty: "", unit: "" };
-  return `<div class="two">
+  return `<div class="two stock-layout">
     <div><h2>Stock (${state.stock.length})</h2>
       <input class="rq" data-sq placeholder="Rechercher un produit…" value="${esc(state.stockQuery || "")}">
       <div id="slist">${stockListHtml()}</div>

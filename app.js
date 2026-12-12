@@ -217,41 +217,40 @@ function viewWeek() {
     return `<div class="tile ${cls}"><b>${DAYS[d.getDay()]} ${d.getDate()}</b><span>${esc(txt)}</span></div>`;
   }).join("");
   const legend = `<div class="legend-l"><span class="tile none mini">Personne</span><span class="tile f1 mini">${esc(filleName("1"))}</span><span class="tile f2 mini">${esc(filleName("2"))}</span><span class="tile f12 mini">Les deux</span></div>`;
-  const dayOpts = sel => `<option value="">— à placer —</option>` + days.map(d => `<option value="${iso(d)}"${sel === iso(d) ? " selected" : ""}>${DAYS[d.getDay()]} ${d.getDate()}</option>`).join("");
-  const row = p => {
-    const rec = state.recipes.find(r => r.id === p.recipe_id);
-    return `<div class="row planned-item"><b>${esc(rec ? rec.name : "Recette supprimée")}</b>
-      <select data-pday="${p.id}">${dayOpts(p.day || "")}</select>
-      ${p.day ? `<span class="sub">${esc(presenceHint(p.day))}</span>` : ""}
-      ${p.day ? `<button data-act="next-week" data-id="${p.id}">→ Semaine prochaine</button>` : ""}
-      <button data-act="del-planned" data-id="${p.id}">Retirer</button></div>`;
-  };
   const sIso = iso(start), eIso = iso(end);
   const weekRows = state.planned.filter(p => p.day && p.day >= sIso && p.day <= eIso).sort((a, b) => a.day < b.day ? -1 : 1);
-  const unplaced = state.planned.filter(p => !p.day);
-  const recOpts = state.recipes.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join("");
+  const unplaced = state.planned.filter(p => !p.day).length;
+  const row = p => {
+    const rec = state.recipes.find(r => r.id === p.recipe_id), d = new Date(p.day + "T00:00");
+    return `<div class="row planned-item"><span class="meal-day">${DAYS[d.getDay()]} ${d.getDate()}</span><b>${esc(rec ? rec.name : "Recette supprimée")}</b><span class="sub">${esc(presenceHint(p.day))}</span></div>`;
+  };
   return `<div class="bar"><button data-act="prev">←</button><b>Du ${fr(start)} au ${fr(end)}</b><button data-act="next">→</button><button data-act="today">Aujourd’hui</button></div>
     ${legend}
     <div class="tiles">${tiles}</div>
-    <div class="card" style="margin-top:12px"><h2>Repas de la semaine (${weekRows.length})</h2>
-      ${weekRows.map(row).join("") || '<div class="sub">Aucun repas placé sur cette semaine.</div>'}</div>
-    ${unplaced.length ? `<div class="card"><h2>À placer (${unplaced.length})</h2>${unplaced.map(row).join("")}</div>` : ""}
-    <form data-form="planned" class="card row"><h2 style="width:100%">Ajouter un repas</h2>
-      <select name="recipe">${recOpts}</select>
-      <select name="day">${dayOpts("")}</select>
-      <button class="primary" type="submit">Ajouter</button>
-    </form>`;
+    <div class="card" style="margin-top:12px"><h2>Repas prévus cette semaine (${weekRows.length})</h2>
+      ${weekRows.map(row).join("") || '<div class="sub">Aucun repas prévu sur cette semaine.</div>'}</div>
+    ${unplaced ? `<p class="sub">${unplaced} repas à placer : onglet Planning.</p>` : ""}`;
 }
 
-function slot(k, s, label, day) {
-  const opts = `<option value="">— aucun —</option>` + state.recipes.map(r => `<option value="${r.id}"${r.id === day[s + "_recipe"] ? " selected" : ""}>${esc(r.name)}</option>`).join("");
-  return `<div class="slot"><div class="lbl">${label}</div>
-    <select data-day="${k}" data-f="${s}_recipe">${opts}</select>
-    <input data-day="${k}" data-f="${s}_text" value="${esc(day[s + "_text"])}" placeholder="ou texte libre : Restes, Fond de frigo…"></div>`;
+// Planning : repas prévus, avec leur jour et le report à la semaine prochaine.
+function viewPlanning() {
+  const recOpts = state.recipes.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join("");
+  const list = [...state.planned].sort((a, b) => (a.day || "9999") < (b.day || "9999") ? -1 : 1);
+  const row = p => {
+    const rec = state.recipes.find(r => r.id === p.recipe_id);
+    return `<div class="row planned-item"><b>${esc(rec ? rec.name : "Recette supprimée")}</b>
+      <input type="date" class="pdate" data-pday="${p.id}" value="${p.day || ""}" title="Jour (vide = à placer)">
+      ${p.day ? `<span class="sub">${esc(presenceHint(p.day))}</span><button data-act="next-week" data-id="${p.id}">→ Semaine prochaine</button>` : ""}
+      <button data-act="del-planned" data-id="${p.id}">Retirer</button></div>`;
+  };
+  return `<div class="card planned"><h2>Repas prévus (${state.planned.length})</h2>
+    ${list.map(row).join("") || '<div class="sub">Aucun repas prévu.</div>'}
+    <form data-form="planned" class="row" style="margin-top:8px"><select name="recipe">${recOpts}</select>
+      <input type="date" name="day" title="Jour (facultatif)"><button class="primary" type="submit">Ajouter</button></form></div>`;
 }
 
 // Présence des filles : un mois, un clic par jour (aucune → fille 1 → fille 2).
-function viewFilles() {
+function viewFillesCal() {
   const m = state.filleMonth, y = m.getFullYear(), mo = m.getMonth();
   const first = monday(m), last = new Date(y, mo + 1, 0);
   let cells = ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"].map(x => `<div class="cal-h">${x}</div>`).join("");
@@ -285,6 +284,8 @@ function viewFilles() {
         <div class="bar"><button class="primary" type="submit">Enregistrer</button></div></form>
     </div>`;
 }
+
+function viewFilles() { return viewFillesCal() + viewPlanning(); }
 
 function viewRecipes() {
   const r = state.recipes.find(x => x.id === state.editRecipe) || { name: "", ingredients: [] };

@@ -86,3 +86,4 @@ tr.done td{color:var(--muted);text-decoration:line-through}
 .tile.mini{display:inline-block;padding:2px 8px;margin-right:6px;font-size:12px;flex-direction:row}
 .legend-l{margin-top:6px}
 .planned-item select{width:auto}
+.pdate{width:auto}

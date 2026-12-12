@@ -207,6 +207,13 @@ function presenceHint(k) {
   return w.length === 0 ? "Personne" : w.length === 2 ? "2 filles" : "1 fille : " + filleName(w[0]);
 }
 
+// Menu des jours de la semaine affichée, avec qui est présent.
+function daySelect(attr, sel) {
+  const days = [...Array(7)].map((_, i) => addDays(state.weekStart, i));
+  const label = k => { const w = girlsOf(k); return w.length === 0 ? "Personne" : w.length === 2 ? "les 2" : filleName(w[0]); };
+  return `<select ${attr} class="pdaysel"><option value="">— à placer —</option>${days.map(d => { const k = iso(d); return `<option value="${k}"${sel === k ? " selected" : ""}>${DAYS[d.getDay()]} ${d.getDate()} · ${esc(label(k))}</option>`; }).join("")}</select>`;
+}
+
 function viewWeek() {
   const start = state.weekStart, end = addDays(start, 6);
   const days = [...Array(7)].map((_, i) => addDays(start, i));
@@ -231,7 +238,7 @@ function viewWeek() {
       ${weekRows.map(row).join("") || '<div class="sub">Aucun repas prévu sur cette semaine.</div>'}</div>
     <div class="card"><h2>Choisir des repas (${unplaced.length} sans jour)</h2>
       ${unplaced.map(p => { const rec = state.recipes.find(r => r.id === p.recipe_id); return `<div class="row planned-item"><b>${esc(rec ? rec.name : "Recette supprimée")}</b>
-        <input type="date" class="pdate" data-pday="${p.id}" value="" title="Jour, à indiquer plus tard"><button data-act="del-planned" data-id="${p.id}">Retirer</button></div>`; }).join("") || '<div class="sub">Rien à placer.</div>'}
+        ${daySelect(`data-pday="${p.id}"`, "")}<button data-act="del-planned" data-id="${p.id}">Retirer</button></div>`; }).join("") || '<div class="sub">Rien à placer.</div>'}
       <form data-form="planned" class="row" style="margin-top:8px"><select name="recipe">${state.recipes.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join("")}</select>
         <button class="primary" type="submit">Ajouter sans jour</button></form></div>`;
 }

@@ -551,60 +551,82 @@ function recipeListHtml() {
   const q = norm(state.recipeQuery || "");
   let list = state.recipes.filter(x => !q || norm(x.name).includes(q) || (x.ingredients || []).some(i => norm(i.name).includes(q)));
   if (state.tagFilter) list = list.filter(x => (x.tags || []).some(t => norm(t) === norm(state.tagFilter)));
-  return list.map(x => `<div class="card"><div class="row">${x.photo ? `<img class="thumb" src="${x.photo}" alt="">` : ""}${recLink(x)}<span class="sub ing">${ingLine(x)}</span>
-        <button data-act="edit-recipe" data-id="${x.id}">Modifier</button><button data-act="del-recipe" data-id="${x.id}">Supprimer</button></div>
-        <div class="rec-meta">${starsHtml(x.rating, x.id, true)}${tagsHtml(x.tags)}</div></div>`).join("") || '<div class="sub">Aucune recette trouvée.</div>';
+  if (!list.length) return '<div class="sub" style="padding:12px 0">Aucune recette trouvée.</div>';
+  return list.map(x => `<div class="rec-row">
+    ${x.photo ? `<img class="rec-thumb" src="${x.photo}" alt="">` : '<div class="rec-thumb rec-thumb-empty">🍽</div>'}
+    <div class="rec-info">
+      <span class="rec-name">${recLink(x)}</span>
+      <div class="rec-row-meta">${starsHtml(x.rating, x.id, true)}${tagsHtml(x.tags)}</div>
+    </div>
+    <div class="rec-actions">
+      <button class="btn-sm" data-act="edit-recipe" data-id="${x.id}">✏</button>
+      <button class="btn-sm btn-danger" data-act="del-recipe" data-id="${x.id}">🗑</button>
+    </div>
+  </div>`).join("");
 }
 
 const DEFAULT_UNITS = "g,kg,ml,cl,l,pièce,paquet,pot,boîte,tranche,sachet,c. à soupe,c. à café,gousse,botte";
 function unitList() { return (state.settings.units ?? DEFAULT_UNITS).split(",").map(x => x.trim()).filter(Boolean); }
 
 function viewRecipes() {
-  if (state.draftFor !== state.editRecipe) {
-    const cur = state.recipes.find(x => x.id === state.editRecipe);
-    state.draftFor = state.editRecipe;
-    state.draftName = null;
-    state.draftTagStr = null;
-    state.draftServings = cur ? cur.servings || 4 : 4;
-    state.draftIngs = cur ? (cur.ingredients || []).map(i => ({ name: i.name, qty: i.qty || "", unit: i.unit || "" })) : [];
-    if (!state.draftIngs.length) state.draftIngs = [{ name: "", qty: "", unit: "" }];
-  }
-  const r = state.recipes.find(x => x.id === state.editRecipe) || { name: "", tags: [], rating: null };
-  // Menu déroulant de filtrage par tag
-  const allTags = [...new Set(state.recipes.flatMap(x => x.tags || []))].sort((a, b) => a.localeCompare(b, "fr"));
-  const tagCloud = allTags.length ? `<select data-tagsel class="tag-select"><option value="">Tous les tags</option>${allTags.map(t => `<option value="${esc(t)}"${state.tagFilter === t ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>` : "";
-  const stockList = [...new Set(state.stock.map(x => x.name))].map(n => `<option value="${esc(n)}"></option>`).join("");
-  const rows = state.draftIngs.map((i, idx) => `<div class="row ingrow">
-      <input name="ing_name" list="stocklist" value="${esc(i.name)}" placeholder="Ingrédient (tape pour filtrer)" autocomplete="off">
+  // — FORMULAIRE (ajout ou modification) —
+  if (state.editRecipe !== null) {
+    if (state.draftFor !== state.editRecipe) {
+      const cur = state.recipes.find(x => x.id === state.editRecipe);
+      state.draftFor = state.editRecipe;
+      state.draftName = null;
+      state.draftTagStr = null;
+      state.draftServings = cur ? cur.servings || 4 : 4;
+      state.draftIngs = cur ? (cur.ingredients || []).map(i => ({ name: i.name, qty: i.qty || "", unit: i.unit || "" })) : [];
+      if (!state.draftIngs.length) state.draftIngs = [{ name: "", qty: "", unit: "" }];
+    }
+    const r = state.recipes.find(x => x.id === state.editRecipe) || { name: "", tags: [], rating: null };
+    const allTags = [...new Set(state.recipes.flatMap(x => x.tags || []))].sort((a, b) => a.localeCompare(b, "fr"));
+    const stockList = [...new Set(state.stock.map(x => x.name))].map(n => `<option value="${esc(n)}"></option>`).join("");
+    const rows = state.draftIngs.map((i, idx) => `<div class="row ingrow">
+      <input name="ing_name" list="stocklist" value="${esc(i.name)}" placeholder="Ingrédient" autocomplete="off">
       <input name="ing_qty" type="number" step="any" min="0" class="qty" value="${esc(i.qty)}" placeholder="Qté">
       <select name="ing_unit" class="unit"><option value="">—</option>${[...new Set([...unitList(), i.unit].filter(Boolean))].map(u => `<option value="${esc(u)}"${u === i.unit ? " selected" : ""}>${esc(u)}</option>`).join("")}</select>
       <button type="button" data-act="ing-del" data-i="${idx}">✕</button></div>`).join("");
-  return `<div class="two">
-    <div><h2>Recettes (${state.recipes.length})</h2>
-      <input class="rq" data-rq placeholder="Rechercher une recette ou un ingrédient…" value="${esc(state.recipeQuery || "")}">
-      ${tagCloud}
-      <div id="rlist">${recipeListHtml()}</div>
+    return `<div>
+      <div class="bar" style="margin-bottom:12px">
+        <button data-act="new-recipe" class="btn-back">← Recettes</button>
+        <h2 style="margin:0">${state.editRecipe ? "Modifier la recette" : "Nouvelle recette"}</h2>
+      </div>
+      <form data-form="recipe" class="card">
+        <input name="name" placeholder="Nom du plat" value="${esc(state.draftName ?? r.name)}" required>
+        ${allTags.length ? `<div class="tag-picker">${allTags.map(t => { const on = (state.draftTagStr !== null ? state.draftTagStr : (r.tags || []).join(", ")).split(",").map(x => norm(x.trim())).includes(norm(t)); return `<button type="button" class="tag${on ? " on" : ""}" data-act="form-tag" data-tag="${esc(t)}">${esc(t)}</button>`; }).join("")}</div>` : ""}
+        <input name="tags" placeholder="Nouveau tag… (virgules)" value="${esc(state.draftTagStr !== null ? state.draftTagStr : (r.tags || []).join(", "))}">
+        <label>Pour combien de personnes</label>
+        <input name="servings" type="number" min="1" step="1" value="${state.draftServings ?? r.servings ?? 4}">
+        <div class="row"><input type="file" name="photo" accept="image/*" style="width:auto">${r.photo ? `<img class="thumb" src="${r.photo}" alt="">` : ""}</div>
+        <label>Ingrédients <span class="sub">(un nouveau nom crée le produit au stock)</span></label>
+        <datalist id="stocklist">${stockList}</datalist>
+        ${rows}
+        <div class="bar"><button type="button" data-act="ing-add">+ Ingrédient</button></div>
+        <div class="bar"><button class="primary" type="submit">Enregistrer</button>
+          ${state.editRecipe ? '<button type="button" data-act="del-recipe" data-id="' + state.editRecipe + '">Supprimer</button>' : ""}</div>
+      </form>
+    </div>`;
+  }
+
+  // — LISTE —
+  const allTags = [...new Set(state.recipes.flatMap(x => x.tags || []))].sort((a, b) => a.localeCompare(b, "fr"));
+  const tagCloud = allTags.length ? `<select data-tagsel class="tag-select"><option value="">Tous les tags</option>${allTags.map(t => `<option value="${esc(t)}"${state.tagFilter === t ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>` : "";
+  return `<div>
+    <div class="bar" style="margin-bottom:12px">
+      <h2 style="margin:0">Recettes (${state.recipes.length})</h2>
+      <button class="primary" data-act="show-add-recipe">+ Nouvelle</button>
     </div>
-    <form data-form="recipe" class="card">
-      <h2>${state.editRecipe ? "Modifier la recette" : "Nouvelle recette"}</h2>
-      <input name="name" placeholder="Nom du plat" value="${esc(state.draftName ?? r.name)}" required>
-      ${allTags.length ? `<div class="tag-picker">${allTags.map(t => { const on = (state.draftTagStr !== null ? state.draftTagStr : (r.tags || []).join(", ")).split(",").map(x => norm(x.trim())).includes(norm(t)); return `<button type="button" class="tag${on ? " on" : ""}" data-act="form-tag" data-tag="${esc(t)}">${esc(t)}</button>`; }).join("")}</div>` : ""}
-      <input name="tags" placeholder="Nouveau tag… (virgules)" value="${esc(state.draftTagStr !== null ? state.draftTagStr : (r.tags || []).join(", "))}">
-      <div class="bar" style="gap:4px"><span class="sub">Note :</span>${starsHtml(r.rating, r.id ?? "", false)}<span class="sub">(ouvre la fiche pour noter)</span></div>
-      <label>Pour combien de personnes (les quantités sont données pour ce nombre)</label>
-      <input name="servings" type="number" min="1" step="1" value="${state.draftServings ?? r.servings ?? 4}">
-      <div class="row"><input type="file" name="photo" accept="image/*" style="width:auto">${r.photo ? `<img class="thumb" src="${r.photo}" alt="">` : ""}</div>
-      <label>Ingrédients : choisis dans le stock pour éviter les doublons. Un nouveau nom crée le produit au stock.</label>
-      <datalist id="stocklist">${stockList}</datalist>
-      ${rows}
-      <div class="bar"><button type="button" data-act="ing-add">+ Ingrédient</button></div>
-      <div class="bar"><button class="primary" type="submit">Enregistrer</button>
-        <button type="button" data-act="new-recipe">Nouvelle</button>
-        ${state.editRecipe ? '<button type="button" data-act="del-recipe" data-id="' + state.editRecipe + '">Supprimer</button>' : ""}</div>
-    </form>
-    <details class="card units-box" style="grid-column:1/-1"><summary class="sub">Réglages : personnes pour les courses, mes unités</summary>
-      <label>Personnes de base (toi et ton conjoint)</label><input type="number" min="1" data-personnes value="${state.settings.personnes ?? 2}">
-      <input data-units value="${esc(state.settings.units ?? DEFAULT_UNITS)}"></details></div>`;
+    <div class="bar" style="gap:8px;margin-bottom:10px">
+      <input class="rq" data-rq placeholder="Rechercher une recette ou un ingrédient…" value="${esc(state.recipeQuery || "")}" style="flex:1">
+      ${tagCloud}
+    </div>
+    <div class="card" style="padding:0 12px"><div id="rlist">${recipeListHtml()}</div></div>
+    <details class="card units-box" style="margin-top:8px"><summary class="sub">Réglages : personnes, unités</summary>
+      <label>Personnes de base</label><input type="number" min="1" data-personnes value="${state.settings.personnes ?? 2}">
+      <input data-units value="${esc(state.settings.units ?? DEFAULT_UNITS)}"></details>
+  </div>`;
 }
 
 // Garde ce qui est tapé dans le formulaire avant de le redessiner.
@@ -815,6 +837,7 @@ function onClick(e) {
     run(() => writeDay(k));
   }
   if (a === "edit-recipe") { state.editRecipe = b.dataset.id; render(); }
+  if (a === "show-add-recipe") { state.editRecipe = ""; state.draftFor = null; render(); }
   if (a === "new-recipe") { state.editRecipe = null; render(); }
   if (a === "del-recipe" && confirm("Supprimer cette recette ? Elle sera retirée des menus.")) {
     run(async () => { await removeRecipe(b.dataset.id); state.editRecipe = null; await refresh(); }, "Recette supprimée");

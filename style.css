@@ -135,3 +135,11 @@ img.photo{width:100%;max-height:220px;object-fit:cover;border-radius:10px;margin
 .meal-line .ing{font-size:11px}
 .drop .empty{font-size:11px}
 @media (max-width:900px){.day-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Choisir des repas : une ligne par repas */
+.choisir .meal-cards{display:flex;flex-direction:column;gap:4px;margin-top:4px}
+.choisir .planned-item{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:6px;padding:4px 8px;border:1px solid var(--line);border-radius:10px;background:var(--card);margin:0;overflow-x:auto}
+.choisir .planned-item > .link{flex:1;min-width:120px;white-space:nowrap}
+.choisir .planned-item select{width:auto;flex:none}
+.choisir .planned-item .ing{display:none}
+.choisir .planned-item .sbox{white-space:nowrap}
+.choisir form.row select[name=recipe]{flex:1}

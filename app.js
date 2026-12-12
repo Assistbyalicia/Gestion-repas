@@ -388,16 +388,16 @@ function viewWeek() {
     const rec = state.recipes.find(r => r.id === p.recipe_id), d = new Date(p.day + "T00:00");
     return `<div class="row planned-item">${daySelect(`data-pday="${p.id}"`, p.day)}${recLink(rec)}${slotSelect(p)}<span class="sub">${esc(slotHint(p))}</span><button data-act="unplace" data-id="${p.id}">Annuler</button><div class="sub ing">${ingLine(rec)}</div></div>`;
   };
-  return `<div class="bar"><button data-act="prev">←</button><b>Du ${fr(start)} au ${fr(end)}</b><button data-act="next">→</button><button data-act="today">Aujourd’hui</button><button class="primary" data-act="toggle-add">${state.showAdd ? "Fermer" : "+ Repas"}</button></div>
-    <div class="card" style="margin-top:12px"><h2>Repas prévus (${weekRows.length})</h2>
-      <div class="day-grid">${dayBlocks}</div></div>
-    ${legend}
-    <div class="tiles">${tiles}</div>
-    ${state.showAdd ? `<div class="card"><h2>Choisir des repas (${unplaced.length} sans jour)</h2>
+  return `<div class="bar"><button data-act="prev">←</button><b>Du ${fr(start)} au ${fr(end)}</b><button data-act="next">→</button><button data-act="today">Aujourd’hui</button></div>
+    <div class="card choisir"><h2>Choisir des repas (${unplaced.length} sans jour)</h2>
       <div class="drop" data-dropday="" data-dropslot=""><div class="meal-cards">${unplaced.map(p => { const rec = state.recipes.find(r => r.id === p.recipe_id); return `<div class="row planned-item" draggable="true" data-drag="${p.id}">${recLink(rec)}
         ${daySelect(`data-pday="${p.id}"`, "")}${slotBoxes(p)}${peopleSelect(p)}<button data-act="del-planned" data-id="${p.id}">Retirer</button><div class="sub ing">${ingLine(rec)}</div></div>`; }).join("") || '<div class="sub">Rien à placer.</div>'}</div></div>
       <form data-form="planned" class="row" style="margin-top:8px">${recipeField()}
-        <button class="primary" type="submit">Ajouter sans jour</button></form></div>` : ""}`;
+        <button class="primary" type="submit">Ajouter sans jour</button></form></div>
+    <div class="card" style="margin-top:12px"><h2>Repas prévus (${weekRows.length})</h2>
+      <div class="day-grid">${dayBlocks}</div></div>
+    ${legend}
+    <div class="tiles">${tiles}</div>`;
 }
 
 // Planning : repas prévus, avec leur jour et le report à la semaine prochaine.

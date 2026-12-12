@@ -104,7 +104,7 @@ const filleLabel = f => f === "12" ? filleName("1") + " & " + filleName("2") : f
 
 async function writeRecipe(rec) {
   if (!SHARED) { state.recipes = state.recipes.filter(r => r.id !== rec.id).concat(rec); return persistLocal(); }
-  const { error } = await sb.from("recipes").upsert({ id: rec.id, name: rec.name, ingredients: rec.ingredients, photo: rec.photo || null, servings: rec.servings || 4, tags: rec.tags || [], rating: rec.rating ?? null });
+  const { error } = await sb.from("recipes").upsert({ id: rec.id, name: rec.name, ingredients: rec.ingredients, steps: rec.steps || [], photo: rec.photo || null, servings: rec.servings || 4, tags: rec.tags || [], rating: rec.rating ?? null });
   if (error) throw error;
 }
 
@@ -382,6 +382,7 @@ function recipeModal() {
     <h2>${esc(rec.name)}</h2>
     <div class="modal-meta">${starsHtml(rec.rating, rec.id, true)}${tagsHtml(rec.tags)}<span class="sub">${lastMadeLabel(rec.id)}</span></div>
     ${list}
+    ${(rec.steps || []).length ? `<h3 style="margin:16px 0 8px">Préparation</h3><ol class="steps-list">${rec.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}
     ${rec.recipe_url ? `<a href="${esc(rec.recipe_url)}" target="_blank" rel="noopener" class="notion-link">🔗 Voir la recette</a>` : ""}
     <div class="bar"><button class="primary" data-act="edit-from-modal" data-id="${rec.id}">Modifier</button><button data-act="close-recipe">Fermer</button></div>
   </div></div>`;
@@ -580,6 +581,7 @@ function viewRecipes() {
       state.draftServings = cur ? cur.servings || 4 : 4;
       state.draftIngs = cur ? (cur.ingredients || []).map(i => ({ name: i.name, qty: i.qty || "", unit: i.unit || "" })) : [];
       if (!state.draftIngs.length) state.draftIngs = [{ name: "", qty: "", unit: "" }];
+      state.draftSteps = cur ? (cur.steps || []).join("\n") : "";
     }
     const r = state.recipes.find(x => x.id === state.editRecipe) || { name: "", tags: [], rating: null };
     const allTags = [...new Set(state.recipes.flatMap(x => x.tags || []))].sort((a, b) => a.localeCompare(b, "fr"));
@@ -605,6 +607,8 @@ function viewRecipes() {
         <datalist id="stocklist">${stockList}</datalist>
         ${rows}
         <div class="bar"><button type="button" data-act="ing-add">+ Ingrédient</button></div>
+        <label>Étapes de préparation <span class="sub">(une par ligne)</span></label>
+        <textarea name="steps" rows="6" placeholder="Étape 1…&#10;Étape 2…" style="width:100%;box-sizing:border-box">${esc(state.draftSteps ?? (state.recipes.find(x => x.id === state.editRecipe) ? (state.recipes.find(x => x.id === state.editRecipe).steps || []).join("\n") : ""))}</textarea>
         <div class="bar"><button class="primary" type="submit">Enregistrer</button>
           ${state.editRecipe ? '<button type="button" data-act="del-recipe" data-id="' + state.editRecipe + '">Supprimer</button>' : ""}</div>
       </form>
@@ -639,6 +643,7 @@ function readDraft() {
   state.draftTagStr = String(fd.get("tags") || "");
   state.draftServings = fd.get("servings") || 4;
   state.draftIngs = ns.map((n, i) => ({ name: n, qty: qs[i] || "", unit: us[i] || "" }));
+  state.draftSteps = String(fd.get("steps") || "");
 }
 
 // Liste du stock filtrée par la recherche.
@@ -885,7 +890,8 @@ function onSubmit(e) {
     const tagStr = String(fd.get("tags") || "").trim();
     const tags = tagStr ? tagStr.split(",").map(t => t.trim()).filter(Boolean) : [];
     const existing = state.recipes.find(x => x.id === state.editRecipe);
-    const rec = { id: state.editRecipe || uid(), name: String(fd.get("name")).trim(), ingredients, servings: Math.max(1, parseInt(fd.get("servings")) || 4), tags, rating: existing ? existing.rating ?? null : null };
+    const stepsRaw = String(fd.get("steps") || "").split("\n").map(s => s.trim()).filter(Boolean);
+    const rec = { id: state.editRecipe || uid(), name: String(fd.get("name")).trim(), ingredients, steps: stepsRaw, servings: Math.max(1, parseInt(fd.get("servings")) || 4), tags, rating: existing ? existing.rating ?? null : null };
     run(async () => {
       const file = fd.get("photo");
       rec.photo = file && file.size ? await shrinkImage(file) : ((state.recipes.find(x => x.id === rec.id) || {}).photo || null);

@@ -111,8 +111,17 @@ async function removeRecipe(id) {
   if (error) throw error;
 }
 
-async function addPlanned(recipeId) {
-  const item = { id: uid(), recipe_id: recipeId };
+async function movePlanned(id, day) {
+  const p = state.planned.find(x => x.id === id);
+  if (!p) return;
+  p.day = day || null;
+  if (!SHARED) return persistLocal();
+  const { error } = await sb.from("planned_meals").update({ day: p.day }).eq("id", id);
+  if (error) throw error;
+}
+
+async function addPlanned(recipeId, day) {
+  const item = { id: uid(), recipe_id: recipeId, day: day || null };
   if (!SHARED) { state.planned.push(item); return persistLocal(); }
   const { error } = await sb.from("planned_meals").insert(item);
   if (error) throw error;
@@ -188,45 +197,50 @@ function render() {
   $("#view").innerHTML = views[state.tab]();
 }
 
-function viewWeek() {
-  const end = addDays(state.weekStart, 6);
-  let h = `<div class="bar"><button data-act="prev">←</button><b>Du ${fr(state.weekStart)} au ${fr(end)}</b><button data-act="next">→</button><button data-act="today">Aujourd’hui</button></div>`;
-  h += viewPlanned();
-  h += `<div class="week">`;
-  for (let i = 0; i < 7; i++) {
-    const d = addDays(state.weekStart, i), k = iso(d), day = state.days[k] || {};
-    const absent = day.presence === "non";
-    h += `<div class="day${absent ? " off" : ""}"><div class="dh"><b>${DAYS[d.getDay()]} ${d.getDate()}</b>${day.fille ? (day.fille === "12" ? `<span class="badge f1">${esc(filleName("1"))}</span><span class="badge f2">${esc(filleName("2"))}</span>` : `<span class="badge f${day.fille}">${esc(filleName(day.fille))}</span>`) : `<span>${fr(d)}</span>`}</div>
-      <label>Présence<select data-day="${k}" data-f="presence">${PRESENCE_OPTS.map(([v, l]) => `<option value="${v}"${v === (day.presence || "") ? " selected" : ""}>${l}</option>`).join("")}</select></label>
-      ${slot(k, "midi", "Midi", day)}${slot(k, "soir", "Soir", day)}</div>`;
-  }
-  return h + "</div>";
+// Présence d'un jour : union des créneaux midi et soir.
+function girlsOf(k) {
+  const dv = state.days[k] || {};
+  return [...new Set([dv.fille_midi, dv.fille_soir].filter(Boolean))].flatMap(v => v === "12" ? ["1", "2"] : [v]).filter((v, i, a) => a.indexOf(v) === i).sort();
+}
+function presenceHint(k) {
+  const w = girlsOf(k);
+  return w.length === 0 ? "Personne" : w.length === 2 ? "2 filles" : "1 fille : " + filleName(w[0]);
 }
 
-// Repas prévus sans jour : on les place sur un créneau quand on sait.
-function viewPlanned() {
-  const slots = [];
-  for (let i = 0; i < 7; i++) {
-    const k = iso(addDays(state.weekStart, i));
-    slots.push([`${k}|midi`, `${DAYS[addDays(state.weekStart, i).getDay()]} ${addDays(state.weekStart, i).getDate()} · midi`]);
-    slots.push([`${k}|soir`, `${DAYS[addDays(state.weekStart, i).getDay()]} ${addDays(state.weekStart, i).getDate()} · soir`]);
-  }
-  const recOpts = state.recipes.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join("");
-  const items = state.planned.map(p => {
+function viewWeek() {
+  const start = state.weekStart, end = addDays(start, 6);
+  const days = [...Array(7)].map((_, i) => addDays(start, i));
+  const tiles = days.map(d => {
+    const k = iso(d), w = girlsOf(k);
+    const cls = w.length === 2 ? "f12" : w.length === 1 ? "f" + w[0] : "none";
+    const txt = w.length === 0 ? "Personne" : w.length === 2 ? "Les deux" : filleName(w[0]);
+    return `<div class="tile ${cls}"><b>${DAYS[d.getDay()]} ${d.getDate()}</b><span>${esc(txt)}</span></div>`;
+  }).join("");
+  const legend = `<div class="legend-l"><span class="tile none mini">Personne</span><span class="tile f1 mini">${esc(filleName("1"))}</span><span class="tile f2 mini">${esc(filleName("2"))}</span><span class="tile f12 mini">Les deux</span></div>`;
+  const dayOpts = sel => `<option value="">— à placer —</option>` + days.map(d => `<option value="${iso(d)}"${sel === iso(d) ? " selected" : ""}>${DAYS[d.getDay()]} ${d.getDate()}</option>`).join("");
+  const row = p => {
     const rec = state.recipes.find(r => r.id === p.recipe_id);
     return `<div class="row planned-item"><b>${esc(rec ? rec.name : "Recette supprimée")}</b>
-      <select>${slots.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("")}</select>
-      <button data-act="place-planned" data-id="${p.id}">Placer</button>
+      <select data-pday="${p.id}">${dayOpts(p.day || "")}</select>
+      ${p.day ? `<span class="sub">${esc(presenceHint(p.day))}</span>` : ""}
+      ${p.day ? `<button data-act="next-week" data-id="${p.id}">→ Semaine prochaine</button>` : ""}
       <button data-act="del-planned" data-id="${p.id}">Retirer</button></div>`;
-  }).join("");
-  return `<div class="card planned">
-    <h2>Repas prévus à placer (${state.planned.length})</h2>
-    <p class="sub">Repas prévus sans jour précis. Ils comptent dans la liste de courses.</p>
-    ${items || '<div class="sub">Aucun repas prévu en attente.</div>'}
-    <form data-form="planned" class="row">
+  };
+  const sIso = iso(start), eIso = iso(end);
+  const weekRows = state.planned.filter(p => p.day && p.day >= sIso && p.day <= eIso).sort((a, b) => a.day < b.day ? -1 : 1);
+  const unplaced = state.planned.filter(p => !p.day);
+  const recOpts = state.recipes.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join("");
+  return `<div class="bar"><button data-act="prev">←</button><b>Du ${fr(start)} au ${fr(end)}</b><button data-act="next">→</button><button data-act="today">Aujourd’hui</button></div>
+    ${legend}
+    <div class="tiles">${tiles}</div>
+    <div class="card" style="margin-top:12px"><h2>Repas de la semaine (${weekRows.length})</h2>
+      ${weekRows.map(row).join("") || '<div class="sub">Aucun repas placé sur cette semaine.</div>'}</div>
+    ${unplaced.length ? `<div class="card"><h2>À placer (${unplaced.length})</h2>${unplaced.map(row).join("")}</div>` : ""}
+    <form data-form="planned" class="card row"><h2 style="width:100%">Ajouter un repas</h2>
       <select name="recipe">${recOpts}</select>
-      <button class="primary" type="submit">Ajouter aux prévus</button>
-    </form></div>`;
+      <select name="day">${dayOpts("")}</select>
+      <button class="primary" type="submit">Ajouter</button>
+    </form>`;
 }
 
 function slot(k, s, label, day) {
@@ -330,6 +344,7 @@ async function run(fn, ok) {
 
 function onChange(e) {
   const t = e.target;
+  if (t.dataset.pday) return run(() => movePlanned(t.dataset.pday, t.value).then(render), "Repas déplacé");
   if (t.dataset.fslot) {
     const k = t.dataset.day;
     state.days[k] = { ...(state.days[k] || {}), [t.dataset.fslot]: t.value };
@@ -386,9 +401,9 @@ function onClick(e) {
   }
   if (a === "del-stock") run(async () => { await removeStock(b.dataset.id); await refresh(); }, "Retiré du stock");
   if (a === "del-planned") run(async () => { await removePlanned(b.dataset.id); await refresh(); }, "Retiré des prévus");
-  if (a === "place-planned") {
-    const sel = b.closest(".planned-item").querySelector("select");
-    run(() => placePlanned(b.dataset.id, sel.value), "Repas placé");
+  if (a === "next-week") {
+    const p = state.planned.find(x => x.id === b.dataset.id);
+    if (p && p.day) run(() => movePlanned(p.id, iso(addDays(new Date(p.day + "T00:00"), 7))).then(render), "Reporté à la semaine prochaine");
   }
 }
 
@@ -414,8 +429,8 @@ function onSubmit(e) {
     run(async () => { await writeSetting("fille1", String(fd.get("fille1")).trim() || "Fille 1"); await writeSetting("fille2", String(fd.get("fille2")).trim() || "Fille 2"); render(); }, "Prénoms enregistrés");
   }
   if (f.dataset.form === "planned") {
-    const recipeId = fd.get("recipe");
-    if (recipeId) run(async () => { await addPlanned(recipeId); await refresh(); }, "Ajouté aux repas prévus");
+    const recipeId = fd.get("recipe"), day = fd.get("day") || "";
+    if (recipeId) run(async () => { await addPlanned(recipeId, day); await refresh(); }, "Repas ajouté");
   }
   if (f.dataset.form === "stock") {
     const item = { id: state.editStock || uid(), name: String(fd.get("name")).trim(), qty: Number(fd.get("qty")) || 0, unit: String(fd.get("unit") || "").trim() };

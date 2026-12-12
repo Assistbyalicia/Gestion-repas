@@ -75,3 +75,14 @@ tr.done td{color:var(--muted);text-decoration:line-through}
 .mini-badge.off{opacity:.35;background:var(--line)}
 .cal-d label{display:block;margin:2px 0 0;font-size:11px}
 .fsel{padding:3px 4px;font-size:12px;width:100%}
+.tiles{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:10px}
+@media (max-width:760px){.tiles{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}}
+.tile{border-radius:10px;padding:8px;border:1px solid var(--line);background:var(--card);display:flex;flex-direction:column;font-size:13px}
+.tile b{text-transform:capitalize}
+.tile.none{background:var(--bg);color:var(--muted)}
+.tile.f1{background:var(--f1);color:var(--f1i);border-color:var(--f1i)}
+.tile.f2{background:var(--f2);color:var(--f2i);border-color:var(--f2i)}
+.tile.f12{background:var(--f12b);color:var(--f12i);border-color:var(--f12i)}
+.tile.mini{display:inline-block;padding:2px 8px;margin-right:6px;font-size:12px;flex-direction:row}
+.legend-l{margin-top:6px}
+.planned-item select{width:auto}

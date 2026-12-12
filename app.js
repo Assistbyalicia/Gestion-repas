@@ -466,8 +466,8 @@ function viewStock() {
 }
 
 function viewCourses() {
-  const list = shoppingList(state.courseFrom, state.courseTo);
-  const coches = JSON.parse(localStorage.getItem("courses-coches") || "[]");
+  const list = shoppingList(state.courseFrom, state.courseTo).filter(i => i.toBuy > 0);
+  const coches = [];
   const rows = list.map(i => {
     const key = norm(i.name) + "|" + norm(i.unit), c = coches.includes(key);
     return `<tr class="${c ? "done" : ""}"><td><label><input type="checkbox" data-check="${esc(key)}"${c ? " checked" : ""}> ${esc(i.name)}${i.estime ? ' <span class="sub">(1 par défaut)</span>' : ""}</label></td><td>${fmt(i.qty)} ${esc(i.unit)}</td><td>${fmt(i.inStock)} ${esc(i.unit)}</td><td><b>${fmt(i.toBuy)} ${esc(i.unit)}</b></td></tr>`;
@@ -645,13 +645,18 @@ async function boot() {
 // ---------- Démarrage ----------
 document.addEventListener("change", onChange);
 // Cases cochées de la liste de courses : gardées dans ce navigateur (utile au magasin, sur téléphone).
+// Acheté : la quantité entre dans le stock, donc sort de la liste de courses.
 document.addEventListener("change", e => {
   if (!e.target.dataset.check) return;
-  const s = new Set(JSON.parse(localStorage.getItem("courses-coches") || "[]"));
-  const k = e.target.dataset.check;
-  if (e.target.checked) s.add(k); else s.delete(k);
-  localStorage.setItem("courses-coches", JSON.stringify([...s]));
-  render();
+  const key = e.target.dataset.check;
+  const item = shoppingList(state.courseFrom, state.courseTo).find(i => norm(i.name) + "|" + norm(i.unit) === key);
+  if (!item || item.toBuy <= 0) return render();
+  run(async () => {
+    let st = state.stock.find(x => norm(x.name) === norm(item.name) && norm(x.unit) === norm(item.unit));
+    if (st) { st.qty = Number(st.qty || 0) + item.toBuy; await writeStock(st); }
+    else { st = { id: uid(), name: item.name, qty: item.toBuy, unit: item.unit }; await writeStock(st); }
+    render();
+  }, "Ajouté au stock");
 });
 document.addEventListener("click", e => {
   if (e.target.closest("[data-act='logout']")) return sb && sb.auth.signOut().then(() => location.reload());

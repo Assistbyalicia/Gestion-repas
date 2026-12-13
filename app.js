@@ -614,15 +614,15 @@ function recipeListHtml() {
     list = [...list].sort((a, b) => lastMade(b.id).localeCompare(lastMade(a.id)) || a.name.localeCompare(b.name, "fr"));
   } else list = [...list].sort((a, b) => a.name.localeCompare(b.name, "fr"));
   if (!list.length) return '<div class="sub" style="padding:12px 0">Aucune recette trouvée.</div>';
-  return `<div class="rec-grid">${list.map(x => `<div class="rec-card">
-    <button class="rec-card-open" data-act="open-recipe" data-id="${x.id}">
-      ${x.photo ? `<img class="rec-card-photo" src="${x.photo}" alt="">` : '<div class="rec-card-photo rec-card-nophoto">🍽</div>'}
-      <div class="rec-card-body">
-        <span class="rec-card-name">${esc(x.name)}</span>
-        <div class="rec-card-meta">${starsHtml(x.rating, x.id, false)}${tagsHtml(x.tags)}</div>
-      </div>
+  return `<div class="rec-list">${list.map(x => `<div class="rec-row">
+    <button class="rec-row-thumb" data-act="open-recipe" data-id="${x.id}">
+      ${x.photo ? `<img src="${x.photo}" alt="">` : '<span class="rec-row-emoji">🍽</span>'}
     </button>
-    <div class="rec-card-actions">
+    <div class="rec-row-body">
+      <button class="rec-row-name" data-act="open-recipe" data-id="${x.id}">${esc(x.name)}</button>
+      <div class="rec-row-meta">${starsHtml(x.rating, x.id, true)}${tagsHtml(x.tags)}</div>
+    </div>
+    <div class="rec-row-actions">
       <button class="icon-btn" data-act="edit-recipe" data-id="${x.id}" title="Modifier">✏️</button>
       <button class="icon-btn" data-act="del-recipe" data-id="${x.id}" title="Supprimer">🗑</button>
     </div>

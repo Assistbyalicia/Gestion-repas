@@ -45,6 +45,7 @@ const state = {
   tagFilter: null,    // tag actif pour filtrer les recettes
   recipeSort: "alpha", // tri: alpha | rating | recent
   showHistory: false, // afficher l'historique des semaines passées
+  pendingDelRecipe: null, // id en attente de confirmation de suppression
 };
 
 // ---------- Stockage ----------
@@ -263,9 +264,21 @@ function render() {
     b.classList.toggle("on", b.dataset.tab === state.tab);
     if (b.dataset.tab === "courses") b.innerHTML = "Courses" + (lowCount ? ` <span class="badge">${lowCount}</span>` : "");
   });
-  if (state.openRecipe) { $("#view").innerHTML = viewRecipeFiche(); return; }
-  const views = { semaine: viewWeek, filles: viewFilles, recettes: viewRecipes, stock: viewStock, courses: viewCourses };
-  $("#view").innerHTML = views[state.tab]();
+  if (state.openRecipe) { $("#view").innerHTML = viewRecipeFiche(); }
+  else {
+    const views = { semaine: viewWeek, filles: viewFilles, recettes: viewRecipes, stock: viewStock, courses: viewCourses };
+    $("#view").innerHTML = views[state.tab]();
+  }
+  if (state.pendingDelRecipe) {
+    const rec = state.recipes.find(r => r.id === state.pendingDelRecipe);
+    let overlay = document.getElementById("del-overlay");
+    if (!overlay) { overlay = document.createElement("div"); overlay.id = "del-overlay"; document.body.appendChild(overlay); }
+    overlay.innerHTML = `<div class="del-dialog"><p>Supprimer <strong>${esc(rec ? rec.name : "")}</strong> ?<br><small>Elle sera retirée des menus.</small></p><div class="del-btns"><button data-act="del-recipe-cancel" class="btn-cancel">Annuler</button><button data-act="del-recipe-confirm" class="btn-danger">Supprimer</button></div></div>`;
+    overlay.style.display = "flex";
+  } else {
+    const overlay = document.getElementById("del-overlay");
+    if (overlay) overlay.style.display = "none";
+  }
 }
 
 // Présence d'un jour : union des créneaux midi et soir.
@@ -895,9 +908,12 @@ function onClick(e) {
   if (a === "edit-recipe") { state.editRecipe = b.dataset.id; render(); }
   if (a === "show-add-recipe") { state.editRecipe = ""; state.draftFor = null; render(); }
   if (a === "new-recipe") { state.editRecipe = null; render(); }
-  if (a === "del-recipe" && confirm("Supprimer cette recette ? Elle sera retirée des menus.")) {
-    run(async () => { await removeRecipe(b.dataset.id); state.editRecipe = null; await refresh(); }, "Recette supprimée");
+  if (a === "del-recipe") { state.pendingDelRecipe = b.dataset.id; return render(); }
+  if (a === "del-recipe-confirm") {
+    const id = state.pendingDelRecipe; state.pendingDelRecipe = null; state.editRecipe = null; state.openRecipe = null;
+    run(async () => { await removeRecipe(id); await refresh(); }, "Recette supprimée");
   }
+  if (a === "del-recipe-cancel") { state.pendingDelRecipe = null; return render(); }
   if (a === "del-stock") run(async () => { await removeStock(b.dataset.id); await refresh(); }, "Retiré du stock");
   if (a === "del-planned") run(async () => { const p = state.planned.find(x => x.id === b.dataset.id); if (p && p.consumed) await adjustStock(p.recipe_id, +1, peopleOf(p)); await removePlanned(b.dataset.id); await refresh(); }, "Retiré des prévus");
   if (a === "open-recipe") { state.openRecipe = b.dataset.id; state.ficheServings = null; state.ficheStep = null; return render(); }

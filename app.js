@@ -363,6 +363,27 @@ function lastMadeLabel(recipeId) {
   const diff = Math.round((new Date(t + "T00:00") - new Date(past[past.length - 1] + "T00:00")) / 86400000);
   return diff === 0 ? "faite aujourd'hui" : `faite il y a ${diff} j`;
 }
+function lastMadeShort(recipeId) {
+  const t = iso(new Date());
+  const past = state.planned.filter(x => x.recipe_id === recipeId && x.day && x.day <= t).map(x => x.day).sort();
+  if (!past.length) return "jamais";
+  const diff = Math.round((new Date(t + "T00:00") - new Date(past[past.length - 1] + "T00:00")) / 86400000);
+  if (diff === 0) return "auj.";
+  if (diff < 7) return `${diff}j`;
+  if (diff < 31) return `${Math.round(diff/7)}sem.`;
+  return `${Math.round(diff/30)}mois`;
+}
+function isPlannedThisWeek(recipeId) {
+  const from = iso(state.weekStart), to = iso(addDays(state.weekStart, 6));
+  return state.planned.some(x => x.recipe_id === recipeId && x.day && x.day >= from && x.day <= to);
+}
+function seasonTags() {
+  const m = new Date().getMonth() + 1;
+  if (m === 12 || m <= 2) return ["hiver"];
+  if (m <= 5) return ["été"]; // printemps → légumes frais → été ok
+  if (m <= 8) return ["été", "barbecue"];
+  return ["hiver"];
+}
 
 // Nom d'un repas prévu : recette cliquable, ou repas libre (texte).
 function mealName(p) {
@@ -612,21 +633,32 @@ function recipeListHtml() {
   else if (state.recipeSort === "recent") {
     const lastMade = id => { const t = iso(new Date()); return state.planned.filter(x => x.recipe_id === id && x.day && x.day <= t).map(x => x.day).sort().pop() || ""; };
     list = [...list].sort((a, b) => lastMade(b.id).localeCompare(lastMade(a.id)) || a.name.localeCompare(b.name, "fr"));
+  } else if (state.recipeSort === "jamais") {
+    const neverMade = id => !state.planned.some(x => x.recipe_id === id && x.day && x.day <= iso(new Date()));
+    list = [...list].sort((a, b) => Number(neverMade(b.id)) - Number(neverMade(a.id)) || a.name.localeCompare(b.name, "fr"));
   } else list = [...list].sort((a, b) => a.name.localeCompare(b.name, "fr"));
-  if (!list.length) return '<div class="sub" style="padding:12px 0">Aucune recette trouvée.</div>';
-  return `<div class="rec-grid">${list.map(x => `<div class="rec-card">
+  const isFiltered = !!(state.tagFilter || (state.recipeQuery || "").trim());
+  const countLine = isFiltered ? `<div class="rec-count">${list.length} recette${list.length !== 1 ? "s" : ""}</div>` : "";
+  if (!list.length) return countLine + '<div class="sub" style="padding:12px 0">Aucune recette trouvée.</div>';
+  return countLine + `<div class="rec-grid">${list.map(x => {
+    const planned = isPlannedThisWeek(x.id);
+    return `<div class="rec-card${planned ? " rec-card-planned" : ""}">
     <button class="rec-card-open" data-act="open-recipe" data-id="${x.id}">
       ${x.photo ? `<img class="rec-card-photo" src="${x.photo}" alt="">` : '<div class="rec-card-photo rec-card-nophoto">🍽</div>'}
+      ${planned ? '<span class="rec-planned-badge">📅</span>' : ""}
     </button>
     <div class="rec-card-body">
       <button class="rec-card-name" data-act="open-recipe" data-id="${x.id}">${esc(x.name)}</button>
+      <div class="rec-card-sub">${lastMadeShort(x.id)}</div>
       <div class="rec-card-stars">${starsHtml(x.rating, x.id, true)}</div>
     </div>
     <div class="rec-card-actions">
+      <button class="icon-btn" data-act="quick-plan" data-id="${x.id}" title="Ajouter au menu">+</button>
       <button class="icon-btn" data-act="edit-recipe" data-id="${x.id}" title="Modifier">✏️</button>
       <button class="icon-btn" data-act="del-recipe" data-id="${x.id}" title="Supprimer">🗑</button>
     </div>
-  </div>`).join("")}</div>`;
+  </div>`;
+  }).join("")}</div>`;
 }
 
 const DEFAULT_UNITS = "g,kg,ml,cl,l,pièce,paquet,pot,boîte,tranche,sachet,c. à soupe,c. à café,gousse,botte";
@@ -680,8 +712,11 @@ function viewRecipes() {
   // — LISTE —
   const allTags = [...new Set(state.recipes.flatMap(x => x.tags || []))].sort((a, b) => a.localeCompare(b, "fr"));
   const tagChips = allTags.length ? `<div class="tag-chips">${allTags.map(t => `<button class="tag-chip${state.tagFilter === norm(t) ? " on" : ""}" data-act="tag-filter" data-tag="${esc(t)}">${esc(t)}</button>`).join("")}</div>` : "";
-  const sortBtns = [["alpha","A→Z"],["rating","★ Note"],["recent","Récentes"]].map(([v,l]) =>
+  const sortBtns = [["alpha","A→Z"],["rating","★ Note"],["recent","Récentes"],["jamais","Jamais faites"]].map(([v,l]) =>
     `<button class="sort-btn${state.recipeSort === v ? " on" : ""}" data-act="sort-recipes" data-v="${v}">${l}</button>`).join("");
+  const sTags = seasonTags();
+  const suggestions = state.recipes.filter(x => (x.tags || []).some(t => sTags.includes(t))).sort(() => Math.random() - .5).slice(0, 4);
+  const suggHtml = suggestions.length ? `<div class="sugg-section"><div class="sugg-label">🌿 Idées de saison</div><div class="sugg-row">${suggestions.map(x => `<button class="sugg-chip" data-act="open-recipe" data-id="${x.id}">${esc(x.name)}</button>`).join("")}</div></div>` : "";
   return `<div>
     <div class="bar" style="margin-bottom:10px">
       <h2 style="margin:0">Recettes (${state.recipes.length})</h2>
@@ -690,6 +725,7 @@ function viewRecipes() {
     <input class="rq" data-rq placeholder="Rechercher une recette ou un ingrédient…" value="${esc(state.recipeQuery || "")}" style="width:100%;box-sizing:border-box;margin-bottom:8px">
     <div class="sort-row">${sortBtns}</div>
     ${tagChips}
+    ${suggHtml}
     <div id="rlist">${recipeListHtml()}</div>
     <details class="card units-box" style="margin-top:8px"><summary class="sub">Réglages : personnes, unités</summary>
       <label>Personnes de base</label><input type="number" min="1" data-personnes value="${state.settings.personnes ?? 2}">
@@ -908,6 +944,7 @@ function onClick(e) {
   if (a === "edit-recipe") { state.editRecipe = b.dataset.id; render(); }
   if (a === "show-add-recipe") { state.editRecipe = ""; state.draftFor = null; render(); }
   if (a === "new-recipe") { state.editRecipe = null; render(); }
+  if (a === "quick-plan") { run(async () => { await addPlanned(b.dataset.id, null, ""); await refresh(); }, "Ajouté au menu"); return; }
   if (a === "del-recipe") { state.pendingDelRecipe = b.dataset.id; return render(); }
   if (a === "del-recipe-confirm") {
     const id = state.pendingDelRecipe; state.pendingDelRecipe = null; state.editRecipe = null; state.openRecipe = null;

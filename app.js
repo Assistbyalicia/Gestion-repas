@@ -39,6 +39,9 @@ const state = {
   filleDay: null,
   tirage: null,
   openRecipe: null,
+  ficheServings: null,  // nb personnes affiché dans la fiche (null = défaut recette)
+  ficheChecked: {},     // {recipeId: Set d'index d'ingrédients cochés}
+  ficheStep: null,      // index de l'étape en cours
   tagFilter: null,    // tag actif pour filtrer les recettes
   showHistory: false, // afficher l'historique des semaines passées
 };
@@ -259,8 +262,9 @@ function render() {
     b.classList.toggle("on", b.dataset.tab === state.tab);
     if (b.dataset.tab === "courses") b.innerHTML = "Courses" + (lowCount ? ` <span class="badge">${lowCount}</span>` : "");
   });
+  if (state.openRecipe) { $("#view").innerHTML = viewRecipeFiche(); return; }
   const views = { semaine: viewWeek, filles: viewFilles, recettes: viewRecipes, stock: viewStock, courses: viewCourses };
-  $("#view").innerHTML = views[state.tab]() + (state.openRecipe ? recipeModal() : "");
+  $("#view").innerHTML = views[state.tab]();
 }
 
 // Présence d'un jour : union des créneaux midi et soir.
@@ -370,22 +374,59 @@ function tagsHtml(tags) {
   return (tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join("");
 }
 
-// Fiche recette : ingrédients, avec accès à la modification.
-function recipeModal() {
+// Fiche recette pleine page : ingrédients cochables, étapes interactives, ajustement portions.
+function viewRecipeFiche() {
   const rec = state.recipes.find(r => r.id === state.openRecipe);
-  if (!rec) return "";
-  const list = (rec.ingredients || []).length
-    ? `<ul class="ing-list">${rec.ingredients.map(i => { const st = stockOf(i); return `<li>${esc(i.name)}${Number(i.qty) ? " — " + fmt(i.qty) + (i.unit ? " " + esc(i.unit) : "") : ""} <span class="sub">· ${st ? "en stock : " + fmt(st.qty) + (st.unit ? " " + esc(st.unit) : "") : "pas suivi"}</span></li>`; }).join("")}</ul>`
+  if (!rec) return `<div class="card"><p class="sub">Recette introuvable.</p><button data-act="close-recipe">← Retour</button></div>`;
+
+  const servings = state.ficheServings ?? (Number(rec.servings) || 4);
+  const factor = servings / (Number(rec.servings) || 4);
+  const checked = state.ficheChecked[rec.id] || new Set();
+
+  const ingsHtml = (rec.ingredients || []).length
+    ? `<ul class="fiche-ing-list">${rec.ingredients.map((i, idx) => {
+        const done = checked.has(idx);
+        const qty = Number(i.qty) ? fmt(Number(i.qty) * factor) + (i.unit ? " " + esc(i.unit) : "") : "";
+        return `<li class="fiche-ing${done ? " done" : ""}" data-act="fiche-ing-check" data-idx="${idx}">
+          <span class="fiche-ing-check">${done ? "✓" : ""}</span>
+          <span class="fiche-ing-name">${esc(i.name)}</span>
+          ${qty ? `<span class="fiche-ing-qty">${qty}</span>` : ""}
+        </li>`;
+      }).join("")}</ul>`
     : `<p class="sub">Pas encore d'ingrédients.</p>`;
-  return `<div class="modal-bg"><div class="modal" role="dialog">
-    ${rec.photo ? `<img class="photo" src="${rec.photo}" alt="">` : ""}
-    <h2>${esc(rec.name)}</h2>
-    <div class="modal-meta">${starsHtml(rec.rating, rec.id, true)}${tagsHtml(rec.tags)}<span class="sub">${lastMadeLabel(rec.id)}</span></div>
-    ${list}
-    ${(rec.steps || []).length ? `<h3 style="margin:16px 0 8px">Préparation</h3><ol class="steps-list">${rec.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}
-    ${rec.recipe_url ? `<a href="${esc(rec.recipe_url)}" target="_blank" rel="noopener" class="notion-link">🔗 Voir la recette</a>` : ""}
-    <div class="bar"><button class="primary" data-act="edit-from-modal" data-id="${rec.id}">Modifier</button><button data-act="close-recipe">Fermer</button></div>
-  </div></div>`;
+
+  const stepsHtml = (rec.steps || []).length
+    ? `<ol class="fiche-steps">${rec.steps.map((s, idx) => {
+        const cur = state.ficheStep === idx;
+        return `<li class="fiche-step${cur ? " cur" : ""}" data-act="fiche-step" data-idx="${idx}">${esc(s)}</li>`;
+      }).join("")}</ol>`
+    : "";
+
+  const pplBtns = [1,2,3,4,5,6,8].map(n =>
+    `<button class="ppl-btn${servings === n ? " on" : ""}" data-act="fiche-ppl" data-n="${n}">${n}</button>`
+  ).join("");
+
+  return `<div class="fiche-page">
+    <div class="fiche-topbar">
+      <button class="btn-back" data-act="close-recipe">← Recettes</button>
+      <div class="fiche-topbar-actions">
+        ${rec.recipe_url ? `<a href="${esc(rec.recipe_url)}" target="_blank" rel="noopener" class="btn-link">🔗 Source</a>` : ""}
+        <button data-act="edit-from-modal" data-id="${rec.id}">✏️ Modifier</button>
+      </div>
+    </div>
+    ${rec.photo ? `<img class="fiche-photo" src="${rec.photo}" alt="">` : ""}
+    <div class="fiche-body">
+      <h2 class="fiche-title">${esc(rec.name)}</h2>
+      <div class="fiche-meta">${starsHtml(rec.rating, rec.id, true)}${tagsHtml(rec.tags)}<span class="sub">${lastMadeLabel(rec.id)}</span></div>
+      <div class="fiche-ppl-row">
+        <span class="fiche-ppl-lbl">Personnes :</span>
+        <div class="fiche-ppl-btns">${pplBtns}</div>
+      </div>
+      <h3 class="fiche-section-title">Ingrédients</h3>
+      ${ingsHtml}
+      ${stepsHtml ? `<h3 class="fiche-section-title">Préparation</h3>${stepsHtml}` : ""}
+    </div>
+  </div>`;
 }
 
 // Choix rapide d'un créneau : une touche pour aucune, Roxanne, Elena ou les deux.
@@ -850,9 +891,22 @@ function onClick(e) {
   }
   if (a === "del-stock") run(async () => { await removeStock(b.dataset.id); await refresh(); }, "Retiré du stock");
   if (a === "del-planned") run(async () => { const p = state.planned.find(x => x.id === b.dataset.id); if (p && p.consumed) await adjustStock(p.recipe_id, +1, peopleOf(p)); await removePlanned(b.dataset.id); await refresh(); }, "Retiré des prévus");
-  if (a === "open-recipe") { state.openRecipe = b.dataset.id; return render(); }
+  if (a === "open-recipe") { state.openRecipe = b.dataset.id; state.ficheServings = null; state.ficheStep = null; return render(); }
   if (a === "close-recipe") { state.openRecipe = null; return render(); }
   if (a === "edit-from-modal") { state.tab = "recettes"; state.editRecipe = b.dataset.id; state.openRecipe = null; return render(); }
+  if (a === "fiche-ppl") { state.ficheServings = Number(b.dataset.n); return render(); }
+  if (a === "fiche-step") {
+    const idx = Number(b.dataset.idx);
+    state.ficheStep = state.ficheStep === idx ? null : idx;
+    return render();
+  }
+  if (a === "fiche-ing-check") {
+    const id = state.openRecipe, idx = Number(b.dataset.idx);
+    if (!state.ficheChecked[id]) state.ficheChecked[id] = new Set();
+    if (state.ficheChecked[id].has(idx)) state.ficheChecked[id].delete(idx);
+    else state.ficheChecked[id].add(idx);
+    return render();
+  }
   if (a === "ing-add") { readDraft(); state.draftIngs.push({ name: "", qty: "", unit: "" }); return render(); }
   if (a === "ing-del") { readDraft(); state.draftIngs.splice(Number(b.dataset.i), 1); if (!state.draftIngs.length) state.draftIngs.push({ name: "", qty: "", unit: "" }); return render(); }
   if (a === "unplace") run(() => movePlanned(b.dataset.id, "").then(render), "Repas remis à choisir");

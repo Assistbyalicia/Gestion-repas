@@ -43,6 +43,7 @@ const state = {
   ficheChecked: {},     // {recipeId: Set d'index d'ingrédients cochés}
   ficheStep: null,      // index de l'étape en cours
   tagFilter: null,    // tag actif pour filtrer les recettes
+  recipeSort: "alpha", // tri: alpha | rating | recent
   showHistory: false, // afficher l'historique des semaines passées
 };
 
@@ -593,19 +594,26 @@ function viewFilles() { return viewFillesCal(); }
 function recipeListHtml() {
   const q = norm(state.recipeQuery || "");
   let list = state.recipes.filter(x => !q || norm(x.name).includes(q) || (x.ingredients || []).some(i => norm(i.name).includes(q)));
-  if (state.tagFilter) list = list.filter(x => (x.tags || []).some(t => norm(t) === norm(state.tagFilter)));
+  if (state.tagFilter) list = list.filter(x => (x.tags || []).some(t => norm(t) === state.tagFilter));
+  if (state.recipeSort === "rating") list = [...list].sort((a, b) => (b.rating || 0) - (a.rating || 0) || a.name.localeCompare(b.name, "fr"));
+  else if (state.recipeSort === "recent") {
+    const lastMade = id => { const t = iso(new Date()); return state.planned.filter(x => x.recipe_id === id && x.day && x.day <= t).map(x => x.day).sort().pop() || ""; };
+    list = [...list].sort((a, b) => lastMade(b.id).localeCompare(lastMade(a.id)) || a.name.localeCompare(b.name, "fr"));
+  } else list = [...list].sort((a, b) => a.name.localeCompare(b.name, "fr"));
   if (!list.length) return '<div class="sub" style="padding:12px 0">Aucune recette trouvée.</div>';
-  return list.map(x => `<div class="rec-row">
-    ${x.photo ? `<img class="rec-thumb" src="${x.photo}" alt="">` : '<div class="rec-thumb rec-thumb-empty">🍽</div>'}
-    <div class="rec-info">
-      <span class="rec-name">${recLink(x)}</span>
-      <div class="rec-row-meta">${starsHtml(x.rating, x.id, true)}${tagsHtml(x.tags)}</div>
+  return `<div class="rec-grid">${list.map(x => `<div class="rec-card">
+    <button class="rec-card-open" data-act="open-recipe" data-id="${x.id}">
+      ${x.photo ? `<img class="rec-card-photo" src="${x.photo}" alt="">` : '<div class="rec-card-photo rec-card-nophoto">🍽</div>'}
+      <div class="rec-card-body">
+        <span class="rec-card-name">${esc(x.name)}</span>
+        <div class="rec-card-meta">${starsHtml(x.rating, x.id, false)}${tagsHtml(x.tags)}</div>
+      </div>
+    </button>
+    <div class="rec-card-actions">
+      <button class="icon-btn" data-act="edit-recipe" data-id="${x.id}" title="Modifier">✏️</button>
+      <button class="icon-btn" data-act="del-recipe" data-id="${x.id}" title="Supprimer">🗑</button>
     </div>
-    <div class="rec-actions">
-      <button class="btn-sm" data-act="edit-recipe" data-id="${x.id}">✏</button>
-      <button class="btn-sm btn-danger" data-act="del-recipe" data-id="${x.id}">🗑</button>
-    </div>
-  </div>`).join("");
+  </div>`).join("")}</div>`;
 }
 
 const DEFAULT_UNITS = "g,kg,ml,cl,l,pièce,paquet,pot,boîte,tranche,sachet,c. à soupe,c. à café,gousse,botte";
@@ -658,17 +666,18 @@ function viewRecipes() {
 
   // — LISTE —
   const allTags = [...new Set(state.recipes.flatMap(x => x.tags || []))].sort((a, b) => a.localeCompare(b, "fr"));
-  const tagCloud = allTags.length ? `<select data-tagsel class="tag-select"><option value="">Tous les tags</option>${allTags.map(t => `<option value="${esc(t)}"${state.tagFilter === t ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>` : "";
+  const tagChips = allTags.length ? `<div class="tag-chips">${allTags.map(t => `<button class="tag-chip${state.tagFilter === norm(t) ? " on" : ""}" data-act="tag-filter" data-tag="${esc(t)}">${esc(t)}</button>`).join("")}</div>` : "";
+  const sortBtns = [["alpha","A→Z"],["rating","★ Note"],["recent","Récentes"]].map(([v,l]) =>
+    `<button class="sort-btn${state.recipeSort === v ? " on" : ""}" data-act="sort-recipes" data-v="${v}">${l}</button>`).join("");
   return `<div>
-    <div class="bar" style="margin-bottom:12px">
+    <div class="bar" style="margin-bottom:10px">
       <h2 style="margin:0">Recettes (${state.recipes.length})</h2>
       <button class="primary" data-act="show-add-recipe">+ Nouvelle</button>
     </div>
-    <div class="bar" style="gap:8px;margin-bottom:10px">
-      <input class="rq" data-rq placeholder="Rechercher une recette ou un ingrédient…" value="${esc(state.recipeQuery || "")}" style="flex:1">
-      ${tagCloud}
-    </div>
-    <div class="card" style="padding:0 12px"><div id="rlist">${recipeListHtml()}</div></div>
+    <input class="rq" data-rq placeholder="Rechercher une recette ou un ingrédient…" value="${esc(state.recipeQuery || "")}" style="width:100%;box-sizing:border-box;margin-bottom:8px">
+    <div class="sort-row">${sortBtns}</div>
+    ${tagChips}
+    <div id="rlist">${recipeListHtml()}</div>
     <details class="card units-box" style="margin-top:8px"><summary class="sub">Réglages : personnes, unités</summary>
       <label>Personnes de base</label><input type="number" min="1" data-personnes value="${state.settings.personnes ?? 2}">
       <input data-units value="${esc(state.settings.units ?? DEFAULT_UNITS)}"></details>
@@ -926,7 +935,8 @@ function onClick(e) {
     document.querySelectorAll('[data-act="form-tag"]').forEach(el => el.classList.toggle("on", tags.some(t => norm(t) === norm(el.dataset.tag))));
     return;
   }
-  if (a === "tag-filter") { state.tagFilter = b.dataset.tag || null; return render(); }
+  if (a === "tag-filter") { const t = norm(b.dataset.tag); state.tagFilter = state.tagFilter === t ? null : t; return render(); }
+  if (a === "sort-recipes") { state.recipeSort = b.dataset.v; return render(); }
   if (a === "toggle-history") { state.showHistory = !state.showHistory; return render(); }
   if (a === "next-week") {
     const p = state.planned.find(x => x.id === b.dataset.id);

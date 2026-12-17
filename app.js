@@ -579,7 +579,7 @@ function viewWeek() {
     ? weekMeals.map(p => {
         const rec = state.recipes.find(r => r.id === p.recipe_id);
         const done = !!p.consumed;
-        return `<div class="meal-row${done ? " done" : ""}"><div class="meal-info"><span class="meal-name">${esc(rec ? rec.name : p.label || "Repas")}</span>${rec ? `<span class="sub">${esc(lastMadeLabel(rec.id))}</span>` : ""}</div><div class="meal-controls"><select class="day-sel" data-pday="${p.id}">${dayOptions(p.day || "")}</select><span class="ppl-badge">${peopleOf(p)} pers.</span>${done ? `<span class="done-badge">✓ Fait</span>` : `<button class="btn-done" data-act="mark-done" data-id="${p.id}">✓ Fait</button>`}<button class="icon-btn" data-act="del-planned" data-id="${p.id}" title="Retirer">🗑</button></div></div>`;
+        return `<div class="meal-row${done ? " done" : ""}"><div class="meal-info"><span class="meal-name">${rec ? recLink(rec) : esc(p.label || "Repas")}</span>${rec ? `<span class="sub">${esc(lastMadeLabel(rec.id))}</span>` : ""}</div><div class="meal-controls"><select class="day-sel" data-pday="${p.id}">${dayOptions(p.day || "")}</select><span class="ppl-badge">${peopleOf(p)} pers.</span>${done ? `<span class="done-badge">✓ Fait</span>` : `<button class="btn-done" data-act="mark-done" data-id="${p.id}">✓ Fait</button>`}<button class="icon-btn" data-act="del-planned" data-id="${p.id}" title="Retirer">🗑</button></div></div>`;
       }).join("")
     : `<p class="sub" style="margin:12px 0">Aucun repas pour cette semaine — ajoutes-en ci-dessous.</p>`;
 

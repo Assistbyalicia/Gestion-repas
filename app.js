@@ -109,7 +109,7 @@ const filleLabel = f => f === "12" ? filleName("1") + " & " + filleName("2") : f
 
 async function writeRecipe(rec) {
   if (!SHARED) { state.recipes = state.recipes.filter(r => r.id !== rec.id).concat(rec); return persistLocal(); }
-  const { error } = await sb.from("recipes").upsert({ id: rec.id, name: rec.name, ingredients: rec.ingredients, steps: rec.steps || [], photo: rec.photo || null, servings: rec.servings || 4, tags: rec.tags || [], rating: rec.rating ?? null });
+  const { error } = await sb.from("recipes").upsert({ id: rec.id, name: rec.name, ingredients: rec.ingredients, steps: rec.steps || [], photo: rec.photo || null, servings: rec.servings || 4, tags: rec.tags || [], rating: rec.rating ?? null, prep_time: rec.prep_time ?? null, cook_time: rec.cook_time ?? null, cook_temp: rec.cook_temp ?? null });
   if (error) throw error;
 }
 
@@ -453,6 +453,7 @@ function viewRecipeFiche() {
     <div class="fiche-body">
       <h2 class="fiche-title">${esc(rec.name)}</h2>
       <div class="fiche-meta">${starsHtml(rec.rating, rec.id, true)}${tagsHtml(rec.tags)}<span class="sub">${lastMadeLabel(rec.id)}</span></div>
+      ${(rec.prep_time || rec.cook_time || rec.cook_temp) ? `<div class="fiche-times">${rec.prep_time ? `<span>⏱ Prépa : ${rec.prep_time} min</span>` : ""}${rec.cook_time ? `<span>🔥 Cuisson : ${rec.cook_time} min</span>` : ""}${rec.cook_temp ? `<span>🌡 ${rec.cook_temp} °C</span>` : ""}</div>` : ""}
       <div class="fiche-ppl-row">
         <span class="fiche-ppl-lbl">Personnes :</span>
         <div class="fiche-ppl-btns">${pplBtns}</div>
@@ -696,6 +697,12 @@ function viewRecipes() {
         <input name="tags" placeholder="Nouveau tag… (virgules)" value="${esc(state.draftTagStr !== null ? state.draftTagStr : (r.tags || []).join(", "))}">
         <label>Pour combien de personnes</label>
         <input name="servings" type="number" min="1" step="1" value="${state.draftServings ?? r.servings ?? 4}">
+        <label>Temps de préparation (min)</label>
+        <input name="prep_time" type="number" min="0" step="1" value="${r.prep_time ?? ""}" placeholder="optionnel">
+        <label>Temps de cuisson (min)</label>
+        <input name="cook_time" type="number" min="0" step="1" value="${r.cook_time ?? ""}" placeholder="optionnel">
+        <label>Température de cuisson (°C)</label>
+        <input name="cook_temp" type="number" min="0" step="1" value="${r.cook_temp ?? ""}" placeholder="optionnel">
         <div class="row"><input type="file" name="photo" accept="image/*" style="width:auto">${r.photo ? `<img class="thumb" src="${r.photo}" alt="">` : ""}</div>
         <label>Ingrédients <span class="sub">(un nouveau nom crée le produit au stock)</span></label>
         <datalist id="stocklist">${stockList}</datalist>
@@ -1008,7 +1015,7 @@ function onSubmit(e) {
     const tags = tagStr ? tagStr.split(",").map(t => t.trim()).filter(Boolean) : [];
     const existing = state.recipes.find(x => x.id === state.editRecipe);
     const stepsRaw = String(fd.get("steps") || "").split("\n").map(s => s.trim()).filter(Boolean);
-    const rec = { id: state.editRecipe || uid(), name: String(fd.get("name")).trim(), ingredients, steps: stepsRaw, servings: Math.max(1, parseInt(fd.get("servings")) || 4), tags, rating: existing ? existing.rating ?? null : null };
+    const rec = { id: state.editRecipe || uid(), name: String(fd.get("name")).trim(), ingredients, steps: stepsRaw, servings: Math.max(1, parseInt(fd.get("servings")) || 4), tags, rating: existing ? existing.rating ?? null : null, prep_time: parseInt(fd.get("prep_time")) || null, cook_time: parseInt(fd.get("cook_time")) || null, cook_temp: parseInt(fd.get("cook_temp")) || null };
     run(async () => {
       const file = fd.get("photo");
       rec.photo = file && file.size ? await shrinkImage(file) : ((state.recipes.find(x => x.id === rec.id) || {}).photo || null);

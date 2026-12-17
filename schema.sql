@@ -77,3 +77,6 @@ alter table planned_meals alter column recipe_id drop not null;
 -- Colonnes recipes ajoutées progressivement (si absentes)
 alter table recipes add column if not exists photo text;
 alter table recipes add column if not exists servings smallint not null default 4;
+alter table recipes add column if not exists prep_time smallint;    -- minutes
+alter table recipes add column if not exists cook_time smallint;    -- minutes
+alter table recipes add column if not exists cook_temp smallint;    -- °C

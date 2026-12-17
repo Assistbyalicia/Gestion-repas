@@ -659,6 +659,7 @@ img.photo { width: 100%; max-height: 220px; object-fit: cover; border-radius: va
 .fiche-body { padding: 16px }
 .fiche-title { font-size: 22px; margin: 0 0 6px; line-height: 1.2 }
 .fiche-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 14px }
+.fiche-times { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; font-size: 14px; color: var(--muted) }
 .fiche-ppl-row { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; flex-wrap: wrap }
 .fiche-ppl-lbl { font-size: 14px; color: var(--muted); white-space: nowrap }
 .fiche-ppl-btns { display: flex; gap: 4px; flex-wrap: wrap }

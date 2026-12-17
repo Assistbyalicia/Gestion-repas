@@ -71,6 +71,9 @@ alter table planned_meals add column if not exists consumed boolean not null def
 alter table planned_meals add column if not exists people smallint;
 alter table planned_meals add column if not exists slot text not null default '';
 
+-- recipe_id peut être null pour les repas libres (restes, sortie…)
+alter table planned_meals alter column recipe_id drop not null;
+
 -- Colonnes recipes ajoutées progressivement (si absentes)
 alter table recipes add column if not exists photo text;
 alter table recipes add column if not exists servings smallint not null default 4;
